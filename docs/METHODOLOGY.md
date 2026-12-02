@@ -51,7 +51,7 @@ Three specialized reviewers. With web search turned on (`enable_web_search`, off
 
 | Role | Model | Focus | Search |
 |------|-------|-------|--------|
-| **Correctness Expert** | GPT 6.2 Sol | Bugs, logic errors, edge cases, race conditions | Bing |
+| **Correctness Expert** | GPT 6.2 Sol | Bugs, logic errors, edge cases, race conditions | Native (OpenAI) |
 | **Performance Critic** | Gemini 4 Carbon | N+1 queries, memory leaks, scaling bottlenecks | Exa |
 | **Security Analyst** | Grok 4.7 | Vulnerabilities, auth issues, data exposure | Exa |
 
@@ -74,7 +74,7 @@ The Kilo AI test specifically evaluated Grok 4 on prototype pollution, agentic A
 |--------|---------------|---------|
 | **Different Models** | GPT 6.2 Sol + Gemini 4 Carbon + Grok 4.7 | Different training data, different blind spots |
 | **Specialized Roles** | Correctness + Performance + Security | Forces comprehensive coverage |
-| **Different Search Sources** (when web search is on) | Bing + Exa | Facts verified across independent indexes |
+| **Different Search Sources** (when web search is on) | OpenAI native + Exa | Facts verified across independent indexes |
 
 > *You code with Claude. Our council (GPT + Gemini + Grok) catches what Claude misses.*
 

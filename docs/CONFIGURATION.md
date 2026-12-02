@@ -37,10 +37,10 @@ Edit `~/.claude/skills/h3/config.json` (or `%USERPROFILE%\.claude\skills\h3\conf
 
 Web search is **off by default** since 2026-04-14: OpenRouter's `:online` + Exa plugin returned HTTP 500 for large review contexts (~180K+ tokens), and the fallback left answers cut off mid-stream.
 
-To turn it on, set `"enable_web_search": true` in config.json. This adds the `:online` suffix and the search plugin to API calls, so models can reference up-to-date documentation, CVEs and best practices. It works best on small and medium reviews.
+To turn it on, set `"enable_web_search": true` in config.json. Single mode then adds the `:online` suffix with the Exa search plugin; council attaches OpenRouter's web plugin to each seat (the model's native search for Correctness, Exa for Performance and Security). Models can then reference up-to-date documentation, CVEs and best practices. It works best on small and medium reviews.
 
 **Notes:**
-- Web search adds ~$0.005 per request (Exa pricing)
+- Exa search adds about $0.02 per reviewer per request (OpenRouter charges per result, 5 results by default); native search is priced by the model's provider
 - Free models (`:free` suffix) do not support web search
 
 ---
@@ -68,7 +68,7 @@ Customize which models are used for each council role:
 **Notes:**
 - You can override individual roles (unspecified roles use defaults)
 - The same models are used for both code and plan reviews (with different prompts)
-- Web search (`:online` suffix) is automatically added when `enable_web_search: true`
+- With `enable_web_search: true`, each seat gets OpenRouter's web plugin (see Web Search above)
 
 **Example: Use Claude for correctness:**
 ```json
@@ -88,11 +88,11 @@ The skill plans reviews around **200K tokens (~800K characters)** and splits lar
 | Model | Budget | Rationale |
 |-------|--------|-----------|
 | DeepSeek V4 Pro (single) | 1M chars (~250K tokens) | 1M-token window, low price |
-| GPT 6.2 Sol (correctness) | 800K chars (~200K tokens) | Stays under GPT's 272K-token long-context price tier |
+| GPT 6.2 Sol (correctness) | 650K chars (~160K tokens) | Stays under GPT's 272K-token long-context price tier, even for dense content (down to ~2.4 chars per token) |
 | Gemini 4 Carbon (performance) | 2M chars (~500K tokens) | 1M-token window |
-| Grok 4.7 (security) | 600K chars (~150K tokens) | Stays under xAI's 200K-token price tier, even for dense code |
+| Grok 4.7 (security) | 480K chars (~120K tokens) | Stays under xAI's 200K-token price tier, even for dense content (down to ~2.4 chars per token) |
 
-A model with no entry uses `max_context` (500K chars).
+A model with no exact entry uses the first entry its id starts with (for example `openai/gpt-5` covers other GPT-5.x ids), otherwise `max_context` (500K chars). Dense content (JSON, lockfiles, minified code, Vietnamese or CJK docs) uses more tokens per character, so the token figures above are for typical code.
 
 The context limit includes: diff + full file contents + documentation + test files. For very large PRs, the skill automatically breaks them into module-by-module reviews.
 

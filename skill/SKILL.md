@@ -216,7 +216,7 @@ OPENROUTER_API_KEY=your-key-here
 |-------------|----------------|
 | 200K tokens | ~800K chars |
 
-Each reviewer's input is cut at its own character budget (`max_context_by_model` in config.json): DeepSeek V4 Pro ~1M chars, GPT 6.2 Sol ~800K, Gemini 4 Carbon ~2M, Grok 4.7 ~600K (kept under xAI's 200K-token price tier).
+Each reviewer's input is cut at its own character budget (`max_context_by_model` in config.json): DeepSeek V4 Pro ~1M chars, GPT 6.2 Sol ~650K, Gemini 4 Carbon ~2M, Grok 4.7 ~480K (GPT and Grok are kept under their long-context price tiers).
 
 ---
 
@@ -228,10 +228,10 @@ Each reviewer's input is cut at its own character budget (`max_context_by_model`
 
 | Model | Input | Output | Typical Review Cost |
 |-------|-------|--------|---------------------|
-| DeepSeek V4 Pro (default) | $0.435 | $0.87 | ~$0.002-0.008 |
+| DeepSeek V4 Pro (default) | $0.435 | $0.87 | ~$0.003-0.024 |
 | GPT 6.2 Sol (council) | $2.00 | $10.00 | ~$0.03-0.13 |
 | Gemini 4 Carbon (council) | $4.00 | $20.00 | ~$0.06-0.25 |
-| Grok 4.7 (council) | $1.60 | $4.80 | ~$0.03-0.10 |
+| Grok 4.7 (council) | $1.60 | $4.80 | ~$0.02-0.09 |
 
 ### Estimation Formula
 

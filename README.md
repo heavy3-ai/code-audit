@@ -11,8 +11,8 @@ Multi-model consensus code review for Claude Code, Cursor, Codex CLI, Gemini CLI
 | Mode | Cost | Command |
 |------|------|---------|
 | Free | $0.00 | `/h3 --free` |
-| Single | ~$0.005 | `/h3` |
-| Council (3 models) | ~$0.15 | `/h3 --council` |
+| Single | ~$0.003-0.008 | `/h3` |
+| Council (3 models) | ~$0.11-0.18 | `/h3 --council` |
 
 ## Quick Start
 

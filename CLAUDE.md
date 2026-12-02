@@ -34,6 +34,7 @@ skill/
 ├── SKILL.md              # Skill manifest: YAML frontmatter + instructions for Claude
 ├── config.json           # User config (models, council_models, context budgets, web search)
 ├── TEST_PLAN.md          # Manual integration test plan
+├── requirements-dev.txt  # pytest dependencies
 └── scripts/
     ├── review.py         # Single + free modes: OpenRouter calls, prompts, pricing, cost estimate
     ├── council.py        # Council mode: 3 reviewers in parallel
@@ -88,7 +89,7 @@ After symlinking, test in Claude Code:
 ## Key Implementation Details
 
 - **Model shortcuts**: `--model gpt`, `--model deepseek`, `--model free` resolve to full OpenRouter model IDs
-- **Context limits**: SKILL.md plans reviews around 200K tokens (~800K chars) and splits larger changes. Each reviewer is then cut at its own budget in `max_context_by_model`, which is in CHARACTERS, not tokens (~4 chars per token; e.g. GPT 6.2 Sol 800000 = ~200K tokens)
+- **Context limits**: SKILL.md plans reviews around 200K tokens (~800K chars) and splits larger changes. Each reviewer is then cut at its own budget in `max_context_by_model`, which is in CHARACTERS, not tokens (~4 chars per token; e.g. GPT 6.2 Sol 650000 = ~160K tokens)
 - **Large changes**: SKILL.md instructs Claude to detect >50 files or >10K lines and break into module-by-module reviews
 - **PR review**: Uses `gh pr view` and `gh pr diff` for GitHub integration
 - **Council synthesis**: Council mode outputs a comparison table across 3 reviewer perspectives (Correctness/Security/Performance)
@@ -96,8 +97,9 @@ After symlinking, test in Claude Code:
 ## Updating Models
 
 When the default or a council model changes, update together:
-- `skill/config.json`: model ids, and a `max_context_by_model` entry **in characters** sized under the model's long-context price tier
-- `skill/scripts/review.py`: `MODEL_PRICING` (plus `SCHEDULED_PRICE_CHANGES` for an announced reprice) and `MODEL_SHORTCUTS`; `skill/scripts/council.py`: `DEFAULT_COUNCIL_MODELS`
-- `skill/SKILL.md` (pricing table, cost formula, examples), `README.md`, `docs/CONFIGURATION.md`, `examples/`, tests and `TEST_PLAN.md`
+- `skill/config.json`: model ids, the `_note`, and a `max_context_by_model` entry **in characters** that stays under the model's long-context price tier at ~2.5 chars per token
+- `skill/scripts/review.py`: `MODEL_PRICING` (plus `SCHEDULED_PRICE_CHANGES` for an announced reprice), `MODEL_SHORTCUTS` and the `--model` help text; `skill/scripts/council.py`: `DEFAULT_COUNCIL_MODELS`
+- `skill/SKILL.md` (pricing table, cost formula, examples), `README.md`, `docs/CONFIGURATION.md`, the role tables in `docs/METHODOLOGY.md`, `examples/`, tests and `TEST_PLAN.md`
+- On an announced reprice date, SKILL.md's cost section too: Claude quotes cost from it, not from `review.py`
 
 Do NOT rename models inside research citations (the Sonar and Grok benchmark tables in `docs/METHODOLOGY.md`): they name the models that were measured.
