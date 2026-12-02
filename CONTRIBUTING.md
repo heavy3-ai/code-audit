@@ -47,12 +47,13 @@ code-audit/
 ├── skill/
 │   ├── SKILL.md          # Skill manifest (YAML frontmatter + instructions)
 │   ├── config.json       # User configuration
+│   ├── TEST_PLAN.md      # Manual integration test plan
 │   └── scripts/
-│       ├── review.py     # Lite mode: single model review
-│       ├── council_stub.py  # Upgrade prompt for Pro
-│       ├── license.py    # License activation
-│       └── list-free-models.py  # Free model discovery
-├── docs/                 # Installation guides
+│       ├── review.py     # Single + free modes: one model reviews
+│       ├── council.py    # Council mode: 3 reviewers in parallel
+│       ├── list-free-models.py  # Free model discovery
+│       └── tests/        # pytest suite
+├── docs/                 # Install, configuration, methodology, troubleshooting
 ├── examples/             # Example configurations
 └── README.md
 ```

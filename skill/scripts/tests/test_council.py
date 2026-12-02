@@ -448,3 +448,15 @@ class TestCouncilOutput:
         roles = [r["role"] for r in result["reviews"]]
         expected_order = ["correctness", "performance", "security"]
         assert roles == expected_order
+
+
+class TestShippedContextBudgets:
+    """The shipped config's per-model budgets are characters (the scripts truncate by len(text))."""
+
+    def test_every_council_seat_gets_a_full_review_not_50k_tokens(self):
+        from council import get_max_context
+        config = json.loads((Path(__file__).parent.parent.parent / "config.json").read_text())
+        for role, model in config["council_models"].items():
+            budget = get_max_context(config, model)
+            # 600K chars is ~150K tokens; the old 200000 entries were ~50K tokens, a quarter of the documented 200K
+            assert budget >= 600_000, f"{role} ({model}) is cut at {budget} chars (~{budget // 4} tokens)"

@@ -111,6 +111,9 @@ MODEL_PRICING = {
     "z-ai/glm-5:online": {"input": 1.00, "output": 3.20},
     "moonshotai/kimi-k2.5": {"input": 0.50, "output": 2.80},
     "moonshotai/kimi-k2.5:online": {"input": 0.50, "output": 2.80},
+    # Claude Sonnet 5.5 (the CONFIGURATION.md example for a custom council seat): $2 / $10 on OpenRouter.
+    "anthropic/claude-sonnet-5.5": {"input": 2.00, "output": 10.00},
+    "anthropic/claude-sonnet-5.5:online": {"input": 2.00, "output": 10.00},
     # GPT 6.2 Sol (2026-11-18) replaces 6.1 Sol as the Correctness Expert at the same $2 / $10 (OpenRouter matches list).
     "openai/gpt-6.2-sol": {"input": 2.00, "output": 10.00},
     "openai/gpt-6.2-sol:online": {"input": 2.00, "output": 10.00},

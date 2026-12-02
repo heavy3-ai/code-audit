@@ -11,8 +11,8 @@ Multi-model consensus code review for Claude Code, Cursor, Codex CLI, Gemini CLI
 | Mode | Cost | Command |
 |------|------|---------|
 | Free | $0.00 | `/h3 --free` |
-| Single | ~$0.01 | `/h3` |
-| Council (3 models) | ~$0.10 | `/h3 --council` |
+| Single | ~$0.005 | `/h3` |
+| Council (3 models) | ~$0.15 | `/h3 --council` |
 
 ## Quick Start
 
@@ -40,7 +40,7 @@ Get your free API key at [openrouter.ai/keys](https://openrouter.ai/keys)
 
 ## Council Mode
 
-3 specialized reviewers with web search:
+3 specialized reviewers, run in parallel (web search optional, see [Configuration](docs/CONFIGURATION.md)):
 
 | Role | Model | Focus |
 |------|-------|-------|

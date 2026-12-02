@@ -47,7 +47,7 @@ After council review, Claude synthesizes all findings into a **3-column comparis
 
 ## The Council
 
-Three specialized reviewers, each with web search:
+Three specialized reviewers. With web search turned on (`enable_web_search`, off by default), each searches its own source:
 
 | Role | Model | Focus | Search |
 |------|-------|-------|--------|
@@ -74,7 +74,7 @@ The Kilo AI test specifically evaluated Grok 4 on prototype pollution, agentic A
 |--------|---------------|---------|
 | **Different Models** | GPT 6.2 Sol + Gemini 4 Carbon + Grok 4.7 | Different training data, different blind spots |
 | **Specialized Roles** | Correctness + Performance + Security | Forces comprehensive coverage |
-| **Different Search Sources** | Bing + Exa | Facts verified across independent indexes |
+| **Different Search Sources** (when web search is on) | Bing + Exa | Facts verified across independent indexes |
 
 > *You code with Claude. Our council (GPT + Gemini + Grok) catches what Claude misses.*
 
@@ -90,12 +90,12 @@ The Kilo AI test specifically evaluated Grok 4 on prototype pollution, agentic A
 | Gemini Flash Study | Gemini 2.0 Flash achieves 63.89% accuracy |
 | False Positive Rate | Up to 24.80% of correct code receives incorrect suggestions |
 
-**Every model has different blind spots.** The GPT-5.4 / Gemini 3.1 Pro / Opus 4.5 numbers below come from [Sonar's Dec 2025 analysis](https://www.sonarsource.com/blog/new-data-on-code-quality-gpt-5-2-high-opus-4-5-gemini-3-and-more/) of millions of lines of generated code. Heavy3 has since upgraded the Correctness role from GPT 5.4 to GPT 6.2 Sol and the Performance role from Gemini 3.1 Pro to Gemini 4 Carbon, but the underlying insight — that each architecture fails differently — still motivates the council design.
+**Every model has different blind spots.** The GPT-5.2 / Gemini 3 Pro / Opus 4.5 numbers below come from [Sonar's Dec 2025 analysis](https://www.sonarsource.com/blog/new-data-on-code-quality-gpt-5-2-high-opus-4-5-gemini-3-and-more/) of millions of lines of generated code, and keep the names of the models Sonar measured. Heavy3's council has since moved on to GPT 6.2 Sol (Correctness) and Gemini 4 Carbon (Performance), but the underlying insight (each architecture fails differently) still motivates the council design.
 
 | Model | Strength | Weakness |
 |-------|----------|----------|
-| GPT-5.4 | Cleanest control flow (22/MLOC) | 2x more concurrency bugs (470/MLOC) |
-| Gemini 3.1 Pro | Highest pass rate (81.7%) | 4x more control flow mistakes (200/MLOC) |
+| GPT-5.2 | Cleanest control flow (22/MLOC) | 2x more concurrency bugs (470/MLOC) |
+| Gemini 3 Pro | Highest pass rate (81.7%) | 4x more control flow mistakes (200/MLOC) |
 | Opus 4.5 | Best overall accuracy | Lowest error rate (55/MLOC) |
 
 **The insight**: The probability of two different architectures hallucinating the *same* bug is significantly lower than one. Using 3 specialized models catches what any single model misses.
@@ -165,8 +165,8 @@ Even top-tier models have significant blind spots. Per million lines of generate
 
 | Model | Pass Rate | Weakness | Error Rate |
 |-------|-----------|----------|------------|
-| GPT-5.4 High | 80.66% | Concurrency errors | 470/MLOC (2x others) |
-| Gemini 3.1 Pro | 81.72% | Control flow mistakes | 200/MLOC (4x best) |
+| GPT-5.2 High | 80.66% | Concurrency errors | 470/MLOC (2x others) |
+| Gemini 3 Pro | 81.72% | Control flow mistakes | 200/MLOC (4x best) |
 | Claude Sonnet 4.5 | ~77% | Resource management leaks | 195/MLOC |
 | Opus 4.5 Thinking | Best pass rate | Control flow | 55/MLOC (lowest) |
 
