@@ -3,7 +3,7 @@
   "free_model": "nvidia/nemotron-3-nano-30b-a3b:free",
   "reasoning": "high",
   "docs_folder": "documents",
-  "max_context": 200000,
-  "enable_web_search": true,
-  "_note": "Uses DeepSeek V4 Pro with web search by default. Use /h3 --council for 3-model review (GPT 6.2 Sol + Gemini 4 Carbon + Grok 4.7)."
+  "max_context": 500000,
+  "enable_web_search": false,
+  "_note": "Uses DeepSeek V4 Pro. Use /h3 --council for 3-model review (GPT 6.2 Sol + Gemini 4 Carbon + Grok 4.7). max_context is in characters (~4 per token). Web search is off by default (OpenRouter :online returned HTTP 500 on large reviews); set enable_web_search to true to try it on smaller ones."
 }

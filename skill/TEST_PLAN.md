@@ -171,12 +171,12 @@ python -m pytest tests/ -v --tb=short
 
 | File | Expected | Actual | ☐ |
 |------|----------|--------|---|
-| test_context.py | 20 pass | | ☐ |
-| test_review.py | 32 pass | | ☐ |
+| test_context.py | 40 pass | | ☐ |
+| test_review.py | 33 pass | | ☐ |
 | test_streaming.py | 16 pass | | ☐ |
-| test_council.py | 23 pass | | ☐ |
+| test_council.py | 25 pass | | ☐ |
 | test_free_models.py | 40 pass | | ☐ |
-| **Total** | **131 pass** | | ☐ |
+| **Total** | **154 pass** | | ☐ |
 
 ---
 
@@ -186,15 +186,15 @@ python -m pytest tests/ -v --tb=short
 
 | Script | Test File | Tests | Coverage Areas |
 |--------|-----------|-------|----------------|
-| `review.py` | `test_review.py` | 32 | API calls, config, model resolution, cost estimation |
-| `council.py` | `test_council.py` | 23 | Models, prompts, parallel execution, web search |
+| `review.py` | `test_review.py` | 33 | API calls, config, model resolution, cost estimation |
+| `council.py` | `test_council.py` | 25 | Models, prompts, parallel execution, web search |
 | `list-free-models.py` | `test_free_models.py` | 40 | Model detection, date parsing, API fetch |
-| (context building) | `test_context.py` | 20 | Message building, truncation, prompts |
+| (context building) | `test_context.py` | 40 | Message building, truncation, prompts |
 | (streaming) | `test_streaming.py` | 16 | SSE parsing, malformed JSON, output |
 
 ### Test Types
 
-- **Unit Tests**: 131 (all in `tests/` directory)
+- **Unit Tests**: 154 (all in `tests/` directory)
 - **Manual Tests**: 57 (across 11 sections)
 - **Integration Tests**: Included in manual checklist
 

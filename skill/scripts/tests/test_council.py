@@ -448,3 +448,22 @@ class TestCouncilOutput:
         roles = [r["role"] for r in result["reviews"]]
         expected_order = ["correctness", "performance", "security"]
         assert roles == expected_order
+
+
+class TestShippedContextBudgets:
+    """The shipped config's per-model budgets are characters (the scripts truncate by len(text))."""
+
+    # Long-context price tiers (prompt tokens) above which the whole request is billed at a higher rate
+    PRICE_TIERS = {"openai/gpt-": 272_000, "x-ai/grok-": 200_000}
+
+    def test_every_council_seat_gets_a_large_review_under_its_price_tier(self):
+        from council import get_max_context
+        config = json.loads((Path(__file__).parent.parent.parent / "config.json").read_text())
+        for role, model in config["council_models"].items():
+            budget = get_max_context(config, model)
+            # The old 200000 entries were ~50K tokens, a quarter of the documented review size
+            assert budget >= 400_000, f"{role} ({model}) is cut at {budget} chars (~{budget // 4} tokens)"
+            for prefix, tier in self.PRICE_TIERS.items():
+                if model.startswith(prefix):
+                    # Dense content (JSON, lockfiles, non-English docs) runs ~2.5 chars per token; ~1K for the prompt
+                    assert budget + 1_000 <= tier * 2.5, f"{role} ({model}) can cross its {tier}-token price tier"

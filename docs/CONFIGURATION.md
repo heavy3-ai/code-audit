@@ -13,8 +13,8 @@ Edit `~/.claude/skills/h3/config.json` (or `%USERPROFILE%\.claude\skills\h3\conf
   },
   "reasoning": "high",
   "docs_folder": "documents",
-  "max_context": 200000,
-  "enable_web_search": true
+  "max_context": 500000,
+  "enable_web_search": false
 }
 ```
 
@@ -27,19 +27,20 @@ Edit `~/.claude/skills/h3/config.json` (or `%USERPROFILE%\.claude\skills\h3\conf
 | `council_models` | Models for council mode (see below) | GPT 6.2 Sol, Gemini 4 Carbon, Grok 4.7 |
 | `reasoning` | Reasoning level (always `high` for code review) | `high` |
 | `docs_folder` | Where your project documentation lives | `documents` |
-| `max_context` | Token limit for reviews | `200000` |
-| `enable_web_search` | Enable web search for reviews | `true` |
+| `max_context` | Character budget per reviewer (about 4 characters per token), used when a model has no entry in `max_context_by_model` | `500000` |
+| `max_context_by_model` | Per-model character budgets (see Context Limits) | see `config.json` |
+| `enable_web_search` | Enable web search for reviews | `false` |
 
 ---
 
-## Web Search (Enabled by Default)
+## Web Search (Off by Default)
 
-Web search is **enabled by default**. This adds the `:online` suffix and Exa search plugin to API calls, allowing models to reference up-to-date documentation, CVEs, and best practices.
+Web search is **off by default** since 2026-04-14: OpenRouter's `:online` + Exa plugin returned HTTP 500 for large review contexts (~180K+ tokens), and the fallback left answers cut off mid-stream.
 
-To disable, set `"enable_web_search": false` in config.json.
+To turn it on, set `"enable_web_search": true` in config.json. Single mode then adds the `:online` suffix with the Exa search plugin; council attaches OpenRouter's web plugin to each seat (the model's native search for Correctness, Exa for Performance and Security). Models can then reference up-to-date documentation, CVEs and best practices. It works best on small and medium reviews.
 
 **Notes:**
-- Web search adds ~$0.005 per request (Exa pricing)
+- Exa search adds about $0.02 per reviewer per request (OpenRouter charges per result, 5 results by default); native search is priced by the model's provider
 - Free models (`:free` suffix) do not support web search
 
 ---
@@ -67,13 +68,13 @@ Customize which models are used for each council role:
 **Notes:**
 - You can override individual roles (unspecified roles use defaults)
 - The same models are used for both code and plan reviews (with different prompts)
-- Web search (`:online` suffix) is automatically added when `enable_web_search: true`
+- With `enable_web_search: true`, each seat gets OpenRouter's web plugin (see Web Search above)
 
 **Example: Use Claude for correctness:**
 ```json
 {
   "council_models": {
-    "correctness": "anthropic/claude-sonnet-4"
+    "correctness": "anthropic/claude-sonnet-5.5"
   }
 }
 ```
@@ -82,9 +83,16 @@ Customize which models are used for each council role:
 
 ## Context Limits
 
-| Mode | Limit | Rationale |
-|------|-------|-----------|
-| **All modes** | 200K tokens | GPT 6.2 Sol (200K), Gemini 4 Carbon (1M), Grok 4.7 (200K), DeepSeek V4 Pro (1M) - 200K matches GPT 6.2 Sol's window without hitting its surcharge tier |
+The skill plans reviews around **200K tokens (~800K characters)** and splits larger changes into modules. Each reviewer's input is then cut at its own character budget (`max_context_by_model`; about 4 characters per token):
+
+| Model | Budget | Rationale |
+|-------|--------|-----------|
+| DeepSeek V4 Pro (single) | 1M chars (~250K tokens) | 1M-token window, low price |
+| GPT 6.2 Sol (correctness) | 650K chars (~160K tokens) | Stays under GPT's 272K-token long-context price tier, even for dense content (down to ~2.4 chars per token) |
+| Gemini 4 Carbon (performance) | 2M chars (~500K tokens) | 1M-token window |
+| Grok 4.7 (security) | 480K chars (~120K tokens) | Stays under xAI's 200K-token price tier, even for dense content (down to ~2.4 chars per token) |
+
+A model with no exact entry uses the first entry its id starts with (for example `openai/gpt-5` covers other GPT-5.x ids), otherwise `max_context` (500K chars). Dense content (JSON, lockfiles, minified code, Vietnamese or CJK docs) uses more tokens per character, so the token figures above are for typical code.
 
 The context limit includes: diff + full file contents + documentation + test files. For very large PRs, the skill automatically breaks them into module-by-module reviews.
 
@@ -96,7 +104,7 @@ The context limit includes: diff + full file contents + documentation + test fil
 |------|-------|--------------|-------|-------|
 | **Single** | DeepSeek V4 Pro | `deepseek/deepseek-v4-pro` | ~$0.435/$0.87 per 1M | **DEFAULT** - Strong reasoning at low cost |
 | **Free** | Nemotron Nano | `nvidia/nemotron-3-nano-30b-a3b:free` | $0.00 | Rotating free model |
-| **Council** | 3-Model Council | See `council_models` | ~$5.60/$24.80 per 1M (Gemini 4 Carbon intro pricing through 2026-11-30; ~$7.60/$34.80 from 2026-12-01) | GPT 6.2 Sol + Gemini 4 Carbon + Grok 4.7 |
+| **Council** | 3-Model Council | See `council_models` | ~$7.60/$34.80 per 1M | GPT 6.2 Sol + Gemini 4 Carbon + Grok 4.7 |
 
 > The full `council.py` is in the public repo at `scripts/council.py`. You can read, audit, and modify it - it's MIT licensed. Council models are configurable via `council_models` in config.json.
 
@@ -139,10 +147,10 @@ For a typical small code review (~10K chars / ~2.5K tokens input):
 
 | Mode | Estimated Cost | Quality |
 |------|---------------|---------|
-| **Single** (DeepSeek V4 Pro) | ~$0.005 | Excellent |
+| **Single** (DeepSeek V4 Pro) | ~$0.003 | Excellent |
 | **Free** | $0.00 | Very good |
-| **Council** (3-Model) | ~$0.14 | Best (multi-perspective) |
+| **Council** (3-Model) | ~$0.11 | Best (multi-perspective) |
 
-For a larger review (~50K chars / ~12.5K tokens input): Single ~$0.008, Council ~$0.23
+For a larger review (~50K chars / ~12.5K tokens input): Single ~$0.008, Council ~$0.18
 
 **Default is Single** (DeepSeek V4 Pro) for strong reasoning at very low cost. Use `--free` for zero cost, or `--council` for multi-model consensus.

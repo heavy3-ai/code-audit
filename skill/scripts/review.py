@@ -111,6 +111,9 @@ MODEL_PRICING = {
     "z-ai/glm-5:online": {"input": 1.00, "output": 3.20},
     "moonshotai/kimi-k2.5": {"input": 0.50, "output": 2.80},
     "moonshotai/kimi-k2.5:online": {"input": 0.50, "output": 2.80},
+    # Claude Sonnet 5.5 (the CONFIGURATION.md example for a custom council seat): $2 / $10 on OpenRouter.
+    "anthropic/claude-sonnet-5.5": {"input": 2.00, "output": 10.00},
+    "anthropic/claude-sonnet-5.5:online": {"input": 2.00, "output": 10.00},
     # GPT 6.2 Sol (2026-11-18) replaces 6.1 Sol as the Correctness Expert at the same $2 / $10 (OpenRouter matches list).
     "openai/gpt-6.2-sol": {"input": 2.00, "output": 10.00},
     "openai/gpt-6.2-sol:online": {"input": 2.00, "output": 10.00},
@@ -163,7 +166,8 @@ MODEL_PRICING = {
 DEFAULT_PRICING = {"input": 0.50, "output": 1.00}
 
 # Dated provider price changes, keyed by base model (":online" shares its base's schedule). The latest
-# change whose date has arrived wins over MODEL_PRICING, so an announced reprice needs no follow-up edit.
+# change whose date has arrived wins over MODEL_PRICING, so this script's estimates need no follow-up edit.
+# SKILL.md's cost section (what Claude quotes to the user) is hard-coded and still needs updating on the day.
 _GEMINI_4_LIST_FROM_DEC_1 = ("2026-12-01", {"input": 4.00, "output": 20.00})
 SCHEDULED_PRICE_CHANGES = {
     "google/gemini-4-carbon": [_GEMINI_4_LIST_FROM_DEC_1],
@@ -557,7 +561,7 @@ def call_openrouter(config: dict, review_type: str, context: dict, stream: bool 
     """Call OpenRouter API with the review request.
 
     Args:
-        config: Configuration dict with model, tier, etc.
+        config: Configuration dict with model, context budgets, etc.
         review_type: One of 'plan', 'code', 'pr'
         context: Context dict with diff, files, etc.
         stream: If True, stream response and print as it arrives (default: True)
@@ -723,7 +727,7 @@ def resolve_model(model_arg: str, config: dict) -> str:
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Heavy3 Code Audit - Lite Mode")
+    parser = argparse.ArgumentParser(description="Heavy3 Code Audit - single-model review")
     parser.add_argument("--type", choices=["plan", "code", "pr"], required=True,
                         help="Type of review: plan, code, or pr")
     parser.add_argument("--context-file", required=True,

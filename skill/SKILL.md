@@ -15,7 +15,7 @@ You are helping the user get AI-powered code reviews via OpenRouter.
 **All features are free and open source:**
 - Single model review with DeepSeek V4 Pro (strong reasoning at low cost)
 - 3-model council with GPT 6.2 Sol + Gemini 4 Carbon + Grok 4.7
-- Web search integration
+- Optional web search (off by default; see docs/CONFIGURATION.md)
 - Up to 200K token context
 
 ## Arguments
@@ -216,6 +216,8 @@ OPENROUTER_API_KEY=your-key-here
 |-------------|----------------|
 | 200K tokens | ~800K chars |
 
+Each reviewer's input is cut at its own character budget (`max_context_by_model` in config.json): DeepSeek V4 Pro ~1M chars, GPT 6.2 Sol ~650K, Gemini 4 Carbon ~2M, Grok 4.7 ~480K (GPT and Grok are kept under their long-context price tiers).
+
 ---
 
 ## Cost Estimation
@@ -226,10 +228,10 @@ OPENROUTER_API_KEY=your-key-here
 
 | Model | Input | Output | Typical Review Cost |
 |-------|-------|--------|---------------------|
-| DeepSeek V4 Pro (default) | $0.435 | $0.87 | ~$0.002-0.008 |
+| DeepSeek V4 Pro (default) | $0.435 | $0.87 | ~$0.003-0.024 |
 | GPT 6.2 Sol (council) | $2.00 | $10.00 | ~$0.03-0.13 |
-| Gemini 4 Carbon (council) | $2.00 | $10.00 | ~$0.03-0.13 |
-| Grok 4.7 (council) | $1.60 | $4.80 | ~$0.03-0.10 |
+| Gemini 4 Carbon (council) | $4.00 | $20.00 | ~$0.06-0.25 |
+| Grok 4.7 (council) | $1.60 | $4.80 | ~$0.02-0.09 |
 
 ### Estimation Formula
 
@@ -241,9 +243,8 @@ output_tokens = ~2500 (typical review length)
 single_cost = (input_tokens * 0.435 + output_tokens * 0.87) / 1_000_000
 
 # Council mode (all 3 models in parallel: GPT 6.2 Sol + Gemini 4 Carbon + Grok 4.7)
-council_cost = (input_tokens * (2.00 + 2.00 + 1.60) + output_tokens * (10 + 10 + 4.80)) / 1_000_000
-             ≈ input_tokens * 5.60/M + output_tokens * 24.80/M
-# (Gemini 4 Carbon is at its introductory $2/$10 through 2026-11-30, then $4/$20.)
+council_cost = (input_tokens * (2.00 + 4.00 + 1.60) + output_tokens * (10 + 20 + 4.80)) / 1_000_000
+             ≈ input_tokens * 7.60/M + output_tokens * 34.80/M
 ```
 
 ### Display Cost Estimate and Confirm
@@ -270,9 +271,9 @@ After gathering context and saving to the unique context file (`$H3_CONTEXT_FILE
 If user declines, exit gracefully: "Review cancelled."
 
 **Examples:**
-- Small review (10K chars / 2.5K tokens): Single ~$0.003, Council ~$0.08
-- Medium review (50K chars / 12.5K tokens): Single ~$0.008, Council ~$0.13
-- Large review (200K chars / 50K tokens): Single ~$0.024, Council ~$0.34
+- Small review (10K chars / 2.5K tokens): Single ~$0.003, Council ~$0.11
+- Medium review (50K chars / 12.5K tokens): Single ~$0.008, Council ~$0.18
+- Large review (200K chars / 50K tokens): Single ~$0.024, Council ~$0.47
 
 ---
 
@@ -288,7 +289,7 @@ If user declines, exit gracefully: "Review cancelled."
 **Quick size indicators (likely too large):**
 - More than 50 changed files
 - More than 10,000 additions + deletions
-- Total content exceeds tier limit
+- Total content exceeds ~800K chars (200K tokens)
 
 ### Step 1: If Large, Stop and Present Module Options
 
