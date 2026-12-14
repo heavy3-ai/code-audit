@@ -31,6 +31,23 @@ class Unavailable(RuntimeError):
     """A CLI failed, had no usable answer, or could not verify account access."""
 
 
+class MissingSubscription(Unavailable):
+    """No native account access. Only this failure permits paid fallback."""
+
+
+def subscription_denied(detail):
+    # Account errors only. A temporary outage or a malformed response must
+    # never authorize a second, billable request.
+    return re.search(
+        r"model is not (?:included|available|supported) (?:in|on|for|with) "
+        r"(?:your|this) (?:plan|subscription|chatgpt account)|"
+        r"your (?:plan|subscription) does not include (?:this|the) model|"
+        r"model is not supported when using codex with a chatgpt account|"
+        r"this model requires (?:a |an )?(?:paid |max |pro |ultra )+subscription",
+        detail, re.I,
+    )
+
+
 def run(argv, folder, data=None):
     env = {key: os.environ[key] for key in ENV_NAMES if key in os.environ}
     try:
@@ -38,6 +55,10 @@ def run(argv, folder, data=None):
             argv, input=data or "", capture_output=True, encoding="utf-8",
             env=env, cwd=folder, timeout=900 if data else 45,
         )
+    except FileNotFoundError as exc:
+        if data is None:
+            raise MissingSubscription(f"{argv[0]} CLI missing") from exc
+        raise Unavailable(f"{argv[0]} disappeared during the run") from exc
     except subprocess.TimeoutExpired as exc:
         raise Unavailable("timed out") from exc
     except (OSError, UnicodeError) as exc:
@@ -45,8 +66,27 @@ def run(argv, folder, data=None):
     if result.returncode:
         # CLI diagnostics may contain prompts, usernames or credentials.
         detail = result.stderr + result.stdout
-        if re.search(r'quota|usage limit|rate.limit|out of credits|limit reached', detail, re.I):
+        if re.search(r'quota (exceeded|exhausted|reached)|usage limit|rate.limit|'
+                     r'out of (credits|quota)|limit reached', detail, re.I):
             raise Unavailable("usage limit reached, check quota before retrying")
+        # Inspect only account diagnostics, never a model's generated answer.
+        if data is None and re.search(
+            r'not (?:logged|signed) in|no active (?:subscription|account)|'
+            r'please (?:log|sign) in|authentication required|"loggedIn"\s*:\s*false',
+            detail, re.I,
+        ):
+            raise MissingSubscription("no subscription login")
+        if data is not None:
+            diagnostic = result.stderr
+            if argv[0] == "claude":
+                try:
+                    info = json.loads(result.stdout)
+                except ValueError:
+                    info = None
+                if isinstance(info, dict) and info.get("is_error") is True:
+                    diagnostic += str(info.get("result"))
+            if subscription_denied(diagnostic):
+                raise MissingSubscription("selected model unavailable on this plan")
         raise Unavailable(f"exit {result.returncode}, check login, model access and CLI version")
     return result
 
@@ -64,6 +104,9 @@ def envelope(text):
 def check(provider, folder):
     if provider == "claude":
         info = envelope(run(CLAUDE + ["auth", "status", "--json"], folder).stdout)
+        if (info.get("loggedIn") is False or info.get("authMethod") in ("api_key", "apiKey")
+                or info.get("subscriptionType") == "free"):
+            raise MissingSubscription("no Claude subscription login")
         if (info.get("loggedIn") is not True or info.get("authMethod") != "claude.ai"
                 or info.get("apiProvider") != "firstParty"
                 or info.get("subscriptionType") not in ("max", "ultra", "pro", "team", "enterprise")):
@@ -71,12 +114,18 @@ def check(provider, folder):
         return "Claude " + info["subscriptionType"]
     if provider == "codex":
         result = run(["codex", *CODEX_AUTH, "login", "status"], folder)
-        if "Logged in using ChatGPT" not in result.stdout + result.stderr:
+        status = result.stdout + result.stderr
+        if re.search("not logged in|logged in using an? API key", status, re.I):
+            raise MissingSubscription("no ChatGPT subscription login")
+        if "Logged in using ChatGPT" not in status:
             raise Unavailable("sign in with ChatGPT using codex login")
         return "ChatGPT login"
     if provider != "agy":
         raise Unavailable("unknown provider")
     reply = envelope(run(AGY + ["usage", "--json"], folder).stdout)
+    if reply.get("status") == "ERROR" and re.search(
+            r"not signed in|not logged in|no active subscription", str(reply.get("error")), re.I):
+        raise MissingSubscription("no Google subscription login")
     limits = re.findall(r"^Gemini Models\t([^\t\n]+)\t(\d+%)", str(reply.get("response")), re.M)
     if reply.get("status") != "SUCCESS" or not limits:
         raise Unavailable("check agy login and agy usage for Google account quotas")
@@ -86,10 +135,9 @@ def check(provider, folder):
 
 
 def complete(provider, prompt, config, project=None):
-    """Only the planner can inspect the project. Reviews use the same supplied evidence."""
+    """Run a preflighted native seat. File access is for planning only."""
     with tempfile.TemporaryDirectory(prefix="h3-") as empty:
         folder = Path(empty)
-        check(provider, folder)
         model = config[provider]
         if provider == "claude":
             args = [*CLAUDE, "-p", "--model", model, "--effort", config["effort"],
@@ -98,6 +146,8 @@ def complete(provider, prompt, config, project=None):
                     "--tools", "Read,Glob,Grep" if project else ""]
             reply = envelope(run(args, project or folder, prompt).stdout)
             if reply.get("is_error") or reply.get("subtype") != "success":
+                if reply.get("is_error") and subscription_denied(str(reply.get("result"))):
+                    raise MissingSubscription("selected model unavailable on this plan")
                 raise Unavailable("Claude did not finish, check plan limits and model access")
             used = reply.get("modelUsage") or {}
             if not isinstance(used, dict) or not any(key.split("[")[0] == model for key in used):
@@ -107,19 +157,24 @@ def complete(provider, prompt, config, project=None):
             args = ["codex", "exec", *CODEX_AUTH, "--ignore-user-config", "--ephemeral",
                     "--skip-git-repo-check", "--sandbox", "read-only", "--color", "never",
                     "-m", model, "-c", f'model_reasoning_effort="{config["effort"]}"', "-"]
-            answer = run(args, folder, prompt).stdout
+            answer = run(args, project or folder, prompt).stdout
         else:
-            args = [*AGY, "--model", model, "--mode", "plan", "--sandbox",
+            settings = json.loads(AGY_SETTINGS)
+            if project:
+                settings["permissions"]["deny"].remove("read_file(*)")
+            args = ["agy", "--settings", json.dumps(settings), "--model", model, "--mode", "plan", "--sandbox",
                     "--disable-slash-commands", "--input-format", "stream-json",
                     "--output-format", "stream-json"]
             data = json.dumps({"event": "user", "message": {"content": prompt}}) + "\n"
             reply = None
-            for line in run(args, folder, data).stdout.splitlines():
+            for line in run(args, project or folder, data).stdout.splitlines():
                 if line.strip():
                     event = envelope(line)
                     if event.get("event") == "result":
                         reply = event.get("result")
             if not isinstance(reply, dict) or reply.get("status") != "SUCCESS":
+                if isinstance(reply, dict) and subscription_denied(str(reply.get("error"))):
+                    raise MissingSubscription("selected model unavailable on this plan")
                 raise Unavailable("agy did not finish, check agy usage and model access")
             answer = reply.get("response")
         if not isinstance(answer, str) or not answer.strip():

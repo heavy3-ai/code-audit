@@ -9,6 +9,7 @@ import sys
 import pytest
 
 import h3
+import fallback
 import subscriptions as clients
 
 # Stand-ins speak the CLI wire formats, including Codex's login status on stderr.
@@ -36,13 +37,19 @@ else:
         assert "--sandbox" in args and "--mode" in args
         prompt = json.loads(prompt)["message"]["content"]
     assert prompt and all(prompt not in a for a in args)
-    (home / (name + ".json")).write_text(json.dumps([args, prompt, os.getcwd()]))
+    with (home / (name + ".jsonl")).open("a") as log:
+        print(json.dumps([args, prompt, os.getcwd()]), file=log)
     if (home / (name + ".fail")).exists():
         print("quota reached: private details", file=sys.stderr)
         sys.exit(9)
     if name == "claude":
         assert "--restricted" in args and "--strict-mcp-config" in args
-        print(json.dumps(dict(subtype="success", is_error=False, result="# Draft\nModule A",
+        answer = "Claude proposal"
+        if prompt.startswith("Produce one master"):
+            answer = "# Council plan\nModule A"
+        elif prompt.startswith("Produce a single council"):
+            answer = "Council verdict"
+        print(json.dumps(dict(subtype="success", is_error=False, result=answer,
                               modelUsage={"claude-fable-5-2": {}})))
     if name == "codex":
         assert "read-only" in args and "--ignore-user-config" in args
@@ -75,70 +82,83 @@ def project(tmp_path, monkeypatch):
 
 
 def invoke(*args, data="", ok=True):
-    result = subprocess.run([sys.executable, h3.__file__, *args], input=data,
+    # Subprocess tests must never reach a live API, even when a stub breaks.
+    script = ("import sys,runpy; sys.path.insert(0, sys.argv[1]); del sys.argv[1]; "
+              "import fallback; fallback.HTTPSConnection = None; "
+              "runpy.run_module('h3', run_name='__main__')")
+    result = subprocess.run([sys.executable, "-c", script, str(Path(h3.__file__).parent), *args], input=data,
                             capture_output=True, text=True, timeout=15)
     assert (result.returncode == 0) == ok, (result.stdout, result.stderr)
     return result
 
 
-def call(provider):
-    return json.loads(Path(provider + ".json").read_text())
+def calls(provider):
+    return [json.loads(line) for line in Path(provider + ".jsonl").read_text().splitlines()]
 
 
 def test_doctor_does_not_generate(project):
     result = invoke("doctor")
-    assert "ChatGPT" in result.stdout and "Claude max" in result.stdout and "4%" in result.stdout
-    assert not list(project.glob("*.json"))
+    assert "ChatGPT" in result.stderr and "Claude max" in result.stderr and "4%" in result.stderr
+    assert not list(project.glob("*.jsonl"))
 
 
 def test_plan_check_and_later_compare(project):
     goal = "Drafts with tiếng Việt $(touch bad)\nNo network."
     result = invoke("plan", "-", "--check", data=goal)
-    args, prompt, cwd = call("claude")
-    assert Path(cwd).samefile(project)
-    assert "xhigh" in args and "claude-fable-5-2" in args and goal in prompt
+    claude, codex, agy = (calls(p) for p in clients.PROVIDERS)
+    assert (len(claude), len(codex), len(agy)) == (4, 2, 2)
+    for seat in (claude, codex, agy):
+        assert Path(seat[0][2]).samefile(project)
+        assert seat[0][1] == claude[0][1] and "tiếng Việt" in seat[0][1]
+    assert "xhigh" in claude[0][0] and "claude-fable-5-2" in claude[0][0]
     assert not Path("bad").exists()
     saved, = h3.plans_dir().glob("*.md")
-    assert saved.read_text().endswith("# Draft\nModule A\n")
+    assert saved.read_text().endswith("# Council plan\nModule A\n")
     assert saved.stat().st_mode & 0o077 == 0
-    assert "Codex finding" in result.stdout and "Gemini finding" in result.stdout
-    assert call("codex")[1] == call("agy")[1] and "Module A" in call("agy")[1]
-    assert call("codex")[2] != cwd and call("agy")[2] != cwd
+    for synthesis in (claude[1], claude[3]):
+        data = json.loads(synthesis[1].split(h3.BOUNDARY)[1])
+        assert data["independent_answers"] == {
+            "claude": "Claude proposal", "codex": "Codex finding", "agy": "Gemini finding"
+        }
+        assert data["original"]["goal"] == goal
+        assert Path(synthesis[2]).resolve() != project.resolve()
+    assert "Council verdict" in result.stdout and "Module A" in result.stdout
+    assert claude[2][1] == codex[1][1] == agy[1][1] and "Module A" in agy[1][1]
+    assert all(Path(c[2]).resolve() != project.resolve() for c in (claude[2], codex[1], agy[1]))
     Path("a.txt").write_text("after\n")
-    invoke("review", "--against", "plan", "--by", "codex")
-    assert "Module A" in call("codex")[1] and "+after" in call("codex")[1]
-    assert "No network." in call("codex")[1]
-    assert "+after" not in call("agy")[1]
+    invoke("review", "--against", "plan")
+    for p in clients.PROVIDERS:
+        prompt = calls(p)[-2 if p == "claude" else -1][1]
+        assert "Module A" in prompt and "+after" in prompt and "No network." in prompt
 
 
 def test_staged_and_context(project):
     Path("a.txt").write_text("staged\n")
     subprocess.run(["git", "add", "a.txt"], check=True)
     Path("a.txt").write_text("later\n")
-    invoke("review", "--staged", "--by", "agy")
-    assert "+staged" in call("agy")[1] and "+later" not in call("agy")[1]
-    assert not Path("codex.json").exists()
+    invoke("review", "--staged")
+    assert "+staged" in calls("agy")[0][1] and "+later" not in calls("agy")[0][1]
     Path("pr.json").write_text(json.dumps({"diff": "PR patch", "test_files": {"x": "test detail"}}))
-    invoke("review", "--context-file", "pr.json", "--by", "claude")
-    args, prompt, _ = call("claude")
+    invoke("review", "--context-file", "pr.json")
+    args, prompt, _ = calls("claude")[-2]
     assert args[args.index("--tools") + 1] == ""
     assert "PR patch" in prompt and "test detail" in prompt and "+later" not in prompt
 
 
 def test_first_commit(project):
-    invoke("review", "--commit", "--by", "codex")
-    assert "+before" in call("codex")[1]
+    invoke("review", "--commit")
+    assert "+before" in calls("codex")[0][1]
 
 
-def test_partial_and_retry(project):
+def test_no_partial_plan_or_partial_verdict(project):
     Path("agy.fail").touch()
     result = invoke("plan", "build", "--check", ok=False)
-    assert "Review incomplete" in result.stderr and "private details" not in result.stderr
-    assert "Codex finding" in result.stdout
-    Path("agy.fail").unlink()
-    Path("claude.fail").touch()
-    invoke("review", "plan", "--by", "agy")
-    assert "Module A" in call("agy")[1]
+    assert "Planning incomplete" in result.stderr and "private details" not in result.stderr
+    assert "Codex finding" in result.stdout and not list(h3.plans_dir().glob("*.md"))
+    assert len(calls("claude")) == 1
+    result = invoke("review", "--commit", ok=False)
+    assert "Review incomplete" in result.stderr and "Council verdict" not in result.stdout
+    assert "OpenRouter" not in result.stderr
 
 
 def test_plan_is_checkout_scoped(project, monkeypatch):
@@ -154,13 +174,13 @@ def test_plan_is_checkout_scoped(project, monkeypatch):
 
 
 def test_no_calls_for_empty_or_invalid_input(project):
-    for args in (["plan", "--check", "--by", "claude", "-"], ["review"],
+    for args in (["plan", "--check", "--by", "claude", "-"], ["review", "--by", "agy"], ["review"],
                  ["review", "--staged", "--commit"], ["review", "missing.md"],
                  ["review", "plan", "--staged"], ["review", "unknown"]):
         invoke(*args, ok=False)
     Path("large.md").write_text("x" * h3.MAX_CHARS)
     invoke("review", "large.md", ok=False)
-    assert not list(project.glob("*.json"))
+    assert not list(project.glob("*.jsonl"))
 
 
 @pytest.mark.parametrize("provider,output", [
@@ -175,7 +195,7 @@ def test_refuse_unverified_or_exhausted_account(monkeypatch, provider, output):
         return subprocess.CompletedProcess(args, 0, output, "")
     monkeypatch.setattr(clients, "run", fake_run)
     with pytest.raises(clients.Unavailable):
-        clients.complete(provider, "must never be sent", {provider: "test"})
+        clients.check(provider, Path.cwd())
 
 
 @pytest.mark.parametrize("provider,output", [
@@ -185,7 +205,146 @@ def test_refuse_unverified_or_exhausted_account(monkeypatch, provider, output):
     ("agy", '{"event":"progress"}'),
 ])
 def test_reject_bad_completions(monkeypatch, provider, output):
-    monkeypatch.setattr(clients, "check", lambda *args: None)
     monkeypatch.setattr(clients, "run", lambda *args: subprocess.CompletedProcess([], 0, output, ""))
     with pytest.raises(clients.Unavailable):
         clients.complete(provider, "test", {provider: "test", "effort": "xhigh"})
+
+
+@pytest.mark.parametrize("missing", clients.PROVIDERS)
+@pytest.mark.parametrize("kind", ["planning", "implementation"])
+def test_only_missing_seat_falls_back(monkeypatch, missing, kind, capsys):
+    config = json.loads(h3.CONFIG.read_text())["subscriptions"]
+    native, paid = [], []
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
+
+    def check(provider, folder):
+        if provider == missing:
+            raise clients.MissingSubscription("not signed in")
+        return "OK"
+
+    def complete(provider, prompt, config, project):
+        native.append((provider, prompt))
+        return provider + " response"
+
+    class Server:
+        def __init__(self, host, timeout):
+            assert host == "openrouter.ai"
+
+        def request(self, method, path, body, headers):
+            assert method == "POST" and path == "/api/v1/chat/completions"
+            assert headers["Authorization"] == "Bearer test-key"
+            paid.append(json.loads(body))
+
+        def getresponse(self):
+            return self
+
+        status = 200
+
+        def read(self):
+            return json.dumps({"model": config["openrouter"][missing], "choices": [
+                {"message": {"content": missing + " response"}, "finish_reason": "stop"}
+            ], "usage": {"cost": 0.012}})
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(h3, "check", check)
+    monkeypatch.setattr(h3, "complete", complete)
+    monkeypatch.setattr(fallback, "HTTPSConnection", Server)
+    result = h3.council(kind, {"goal": "example"}, config)
+    assert "via OpenRouter" in result and "test-key" not in capsys.readouterr().err
+    assert len(paid) == (2 if missing == "claude" else 1)
+    assert len(paid) + len(native) == 4
+    assert {p for p, _ in native} == set(clients.PROVIDERS) - {missing}
+    assert all(p["model"] == config["openrouter"][missing] for p in paid)
+    assert "example" in paid[0]["messages"][0]["content"]
+    final = paid[-1]["messages"][0]["content"] if missing == "claude" else native[-1][1]
+    assert all(p + " response" in final for p in clients.PROVIDERS)
+
+
+@pytest.mark.parametrize("reason", ["timed out", "quota exhausted", "unknown status"])
+def test_ambiguous_login_failure_never_spends(monkeypatch, reason):
+    def fail(*args):
+        raise clients.Unavailable(reason)
+    monkeypatch.setattr(h3, "check", fail)
+    monkeypatch.setattr(fallback, "api_key", lambda: pytest.fail("unexpected fallback"))
+    with pytest.raises(clients.Unavailable, match="No prompts sent"):
+        h3.council("planning", {}, {})
+
+
+def test_missing_key_stops_before_other_prompts(monkeypatch):
+    def check(p, folder):
+        if p == "agy":
+            raise clients.MissingSubscription("not signed in")
+        return "OK"
+    monkeypatch.setattr(h3, "check", check)
+    monkeypatch.setattr(h3, "complete", lambda *args: pytest.fail("unexpected generation"))
+    monkeypatch.setattr(fallback, "api_key", lambda: "")
+    with pytest.raises(clients.Unavailable, match="OPENROUTER_API_KEY"):
+        h3.council("plan", {}, json.loads(h3.CONFIG.read_text())["subscriptions"])
+
+
+def test_missing_model_access_after_login(monkeypatch):
+    config = json.loads(h3.CONFIG.read_text())["subscriptions"]
+    monkeypatch.setattr(h3, "check", lambda *args: "OK")
+    monkeypatch.setattr(fallback, "api_key", lambda: "test-key")
+    def complete(p, *args):
+        if p == "codex":
+            raise clients.MissingSubscription("model not included")
+        return "other"
+    monkeypatch.setattr(h3, "complete", complete)
+    requests = []
+    def paid(model, *args):
+        requests.append(model)
+        return "third"
+    monkeypatch.setattr(fallback, "request", paid)
+    h3.council("plan", {}, config)
+    assert requests == ["openai/gpt-6.3-astra"]
+
+
+def test_key_scoped_to_skill(monkeypatch, tmp_path):
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    monkeypatch.setattr(fallback, "__file__", str(tmp_path / "scripts" / "fallback.py"))
+    (tmp_path / ".env").write_text('UNRELATED_H3_TEST=keep-out\nOPENROUTER_API_KEY="test-key"\n')
+    assert fallback.api_key() == "test-key" and "UNRELATED_H3_TEST" not in os.environ
+    monkeypatch.setenv("OPENROUTER_API_KEY", "override")
+    assert fallback.api_key() == "override"
+
+
+@pytest.mark.parametrize("message,missing", [
+    ("Not logged in", True),
+    ("usage limit reached", False),
+    ("Account temporarily unavailable", False),
+])
+def test_account_diagnostics(monkeypatch, message, missing):
+    monkeypatch.setattr(subprocess, "run", lambda *a, **kw: subprocess.CompletedProcess([], 1, "", message))
+    with pytest.raises(clients.Unavailable) as error:
+        clients.check("codex", Path.cwd())
+    assert isinstance(error.value, clients.MissingSubscription) == missing
+
+
+def test_explicit_chatgpt_entitlement_error(monkeypatch):
+    error = "The 'test' model is not supported when using Codex with a ChatGPT account."
+    monkeypatch.setattr(subprocess, "run", lambda *a, **kw: subprocess.CompletedProcess([], 1, "", error))
+    with pytest.raises(clients.MissingSubscription):
+        clients.run(["codex", "exec"], Path.cwd(), "test")
+
+
+@pytest.mark.parametrize("status,body", [
+    (401, {}), (429, {}), (200, {"error": {"message": "private details"}}),
+    (200, {"model": "other", "choices": [{"finish_reason": "stop", "message": {"content": "ok"}}]}),
+    (200, {"model": "expected", "choices": [{"finish_reason": "length", "message": {"content": "partial"}}]}),
+    (200, {"model": "expected", "choices": [{"finish_reason": "stop", "message": {"content": " "}}]}),
+])
+def test_failed_openrouter_response_never_counts(monkeypatch, status, body):
+    from unittest.mock import Mock
+    connection = Mock()
+    response = connection.getresponse.return_value
+    response.status = status
+    response.read.return_value = json.dumps(body)
+    monkeypatch.setattr(fallback, "HTTPSConnection", lambda *args, **kwargs: connection)
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
+    with pytest.raises(clients.Unavailable) as error:
+        fallback.request("expected", "prompt", "xhigh")
+    assert "private details" not in str(error.value)
+    assert connection.request.call_count == 1

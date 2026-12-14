@@ -10,15 +10,15 @@ For an opt-in live test with a disposable project and no secrets, check credit s
 first. The following steps consume quota.
 
 1. `/h3 plan Add a CSV export --check` should save a private Markdown plan with the goal
-   and produce two independent reviews. Check that the project remains unchanged.
-2. Make a small tracked edit that omits a requirement. `/h3 review --against plan --by codex`
-   should compare it with the original request, using one reviewer.
-3. `/h3 review plan --by agy` should recheck the saved plan without another planning call.
+   and produce a second full-council verdict. Check that the project remains unchanged.
+2. Make a small tracked edit that omits a requirement. `/h3 review --against plan`
+   should compare it with the original request, using all three reviewers.
+3. `/h3 review plan` should recheck the saved plan without another planning call.
 
 ## OpenRouter manual checks
 
 Select the API route with `--openrouter` for the legacy examples below unless they
-already use `--free`, `--model` or `--council`.
+already use `--free` or `--model`. For the legacy council use `--openrouter --council`.
 
 ### Setup (2 min)
 

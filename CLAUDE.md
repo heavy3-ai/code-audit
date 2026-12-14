@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-Heavy3 Code Audit (`/h3`) is a planning and review skill. The default path uses signed-in Claude Code, Codex and agy CLIs. See `skill/scripts/h3.py` for commands and `subscriptions.py` for native clients. Run `python3 skill/scripts/h3.py doctor` to check logins. Subscription mode never loads the OpenRouter key.
+Heavy3 Code Audit (`/h3`) is a planning and review skill. The default path uses signed-in Claude Code, Codex and agy CLIs. See `skill/scripts/h3.py` for commands and `subscriptions.py` for native clients. Run `python3 skill/scripts/h3.py doctor` to check logins. Both planning and review require all three answers plus a Fable synthesis. Only missing seats use the OpenRouter fallback.
 
 Optional OpenRouter modes:
 - **Single (--openrouter)**: DeepSeek V4 Pro, up to 200K tokens
@@ -40,6 +40,7 @@ skill/
 └── scripts/
     ├── h3.py             # Plan storage, review inputs, and command routing
     ├── subscriptions.py  # Native account checks and CLI adapters
+    ├── fallback.py       # Per-seat OpenRouter fallback
     ├── review.py         # Single + free modes: OpenRouter calls, prompts, pricing, cost estimate
     ├── council.py        # Council mode: 3 reviewers in parallel
     ├── list-free-models.py # OpenRouter free model discovery

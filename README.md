@@ -2,8 +2,9 @@
 
 > **[View Landing Page](https://heavy3.ai/code-audit)** | **[heavy3.ai](https://heavy3.ai)**
 
-Plan a change with Claude Code. Hand the resulting assignments to a coding agent, then
-use Codex and Antigravity (`agy`) to check the plan or the actual implementation.
+Claude Code, Codex and Antigravity (`agy`) independently plan a change or review it.
+Fable weighs all three answers against the original request, resolves disagreements
+and produces one master plan or review verdict. Each round requires all three seats.
 The skill is open source under the MIT license.
 
 ## Quick start
@@ -15,7 +16,7 @@ mkdir -p ~/.claude/skills
 ln -s "$PWD/skill" ~/.claude/skills/h3
 ```
 
-Use Python 3.9+ and sign in through each native CLI you want to use. Run these commands
+Use Python 3.9+ and sign in through the native CLIs you have. Run these commands
 inside Claude Code from the project you want to work on.
 
 ```text
@@ -32,38 +33,43 @@ reviewed immediately. Use a specific Markdown path instead of `plan` to revisit 
 
 ```text
 /h3 review                       # tracked changes relative to HEAD
-/h3 review --by codex            # choose one reviewer to conserve quota
-/h3 review --staged --by agy
-/h3 review --commit --by claude
+/h3 review --staged
+/h3 review --commit
 /h3 review HEAD~3..HEAD
 /h3 review documents/design.md
 /h3 pr 123                       # the host gathers evidence with gh
 ```
 
-Bare `/h3` detects the target. The host summarizes findings. For direct terminal use,
-run `python3 ~/.claude/skills/h3/scripts/h3.py` followed by `doctor`, `plan "goal"` or
-`review` and the same options. Direct reviews print each independent answer.
-The two reviewers receive the diff or plan, without unrelated files. Untracked files
-are excluded. Check the scope for private material before sending it.
+Bare `/h3` detects the target. For direct terminal use, run
+`python3 ~/.claude/skills/h3/scripts/h3.py` followed by `doctor`, `plan "goal"` or
+`review` and the same options. The review uses supplied evidence only. Untracked
+files are excluded. Check the scope for private material before sending it.
 
 ### Accounts and limits
 
-- The default planner requests Claude Fable 5.2 at xhigh. Default reviewers use
-  GPT 6.3 Astra via ChatGPT login and Gemini 4 Neon High via Google login. Adjust
-  `subscriptions` in [skill/config.json](skill/config.json) for your own CLI access.
-- The helper uses only Python's standard library. It does not read the skill's
-  `.env`, forward provider keys or fall back to OpenRouter. A failed review is
-  reported separately. Re-run just that reviewer with `--by`.
+- Each planning or review round uses Claude Fable 5.2 xhigh, GPT 6.3 Astra xhigh and
+  Gemini 4 Neon High in parallel. A fourth invocation asks Fable to synthesize.
+  `plan --check` runs both rounds. The former single-reviewer flag has been removed.
+- Each seat prefers its native login. If the CLI or account login is missing,
+  or the account explicitly lacks model access, that seat automatically uses
+  the matching **paid OpenRouter model** in [skill/config.json](skill/config.json).
+  Set `OPENROUTER_API_KEY` in the environment or the skill's private `.env` for
+  fallback. Only the helper reads the key. It is never passed to model CLIs.
+  OpenRouter receives the affected prompt and can receive the council answers
+  when Claude needs fallback for synthesis. That can mean two paid calls per round.
+- An exhausted quota, timeout, ambiguous error or incomplete response stops the
+  round. No partial plan replaces the last complete plan. Run `/h3 doctor` to
+  inspect login and fallback routes without model calls. It checks local key
+  presence if needed. It cannot validate the key, models or balances.
 - Account sign-in does not guarantee zero extra cost. [Claude Code](https://code.claude.com/docs/en/model-config)
   can spend enabled usage credits without prompting in print mode. Disable paid overages
   for strict plan limits. [Codex](https://help.openai.com/en/articles/12642688) can
   use purchased credits after the included allowance. The helper turns off
   [agy credit overages](https://antigravity.google/docs/settings/?tab=cli) for its session.
-  `doctor` checks login and quota signals, not model entitlement or remaining paid balances.
 
-## Optional OpenRouter reviews
+## Explicit legacy OpenRouter reviews
 
-For API-backed reviews install `requests` and set `OPENROUTER_API_KEY` in the environment
+For the legacy review scripts install `requests` and set `OPENROUTER_API_KEY` in the environment
 or the skill's private `.env` file. Get a key at [OpenRouter](https://openrouter.ai/keys).
 See [Windows setup](docs/INSTALL-WINDOWS.md).
 
@@ -71,9 +77,9 @@ See [Windows setup](docs/INSTALL-WINDOWS.md).
 |------|------|---------|
 | Free | $0.00 | `/h3 --free` |
 | Single | ~$0.003-0.008 | `/h3 --openrouter` |
-| Council (3 models) | ~$0.11-0.18 | `/h3 --council` |
+| Council (3 models) | ~$0.11-0.18 | `/h3 --openrouter --council` |
 
-## Council Mode
+## Legacy OpenRouter council
 
 3 specialized reviewers, run in parallel (web search optional, see [Configuration](docs/CONFIGURATION.md)):
 

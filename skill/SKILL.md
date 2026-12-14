@@ -1,7 +1,7 @@
 ---
 name: h3
-description: Heavy3 Code Audit. Create implementation plans with handoff prompts or independently review a plan, code change or pull request using signed-in coding CLIs. Optional OpenRouter reviews.
-argument-hint: "plan <goal> [--check] | review [plan|file.md|--against plan|--staged|--commit|range] [--by codex|agy|claude] | doctor | --openrouter | --council | --free"
+description: Heavy3 Code Audit. Create implementation plans with handoff prompts or independently review a plan, code change or pull request with the full Claude, Codex and Gemini council. Subscription logins first, OpenRouter for missing seats.
+argument-hint: "plan <goal> [--check] | review [plan|file.md|--against plan|--staged|--commit|range] | doctor | --openrouter | --council | --free"
 allowed-tools: Read, Bash, Glob, Grep
 disable-model-invocation: true
 ---
@@ -22,20 +22,28 @@ Resolve the bundled `scripts/h3.py` relative to this skill, normally
 - `/h3 review <file.md>`, `/h3 plan <file.md>` and `/h3 <file.md>` review an existing plan. A goal that mentions a file in a sentence is still a goal.
 - `/h3 review --staged`, `/h3 review --commit` and `/h3 review A..B` narrow the diff. Accept the same scopes without the word `review`. For `pr N` see below.
 - Bare `/h3` prefers tracked changes, then a plan discussed in this session or saved for this project. If neither exists, ask for a goal or review target. Do not substitute an unrelated plan.
-- Only explicit `--openrouter`, `--free`, `--model` or `--council` selects the [OpenRouter workflow](references/openrouter.md). Read it then, dropping `--openrouter` and the optional `review` prefix. These modes review existing work only. Resolve incompatible requests before sending anything.
+- Planning and review require all three members. `--council` alone is redundant. Remove it before running the helper. The former `--by` shortcut is unsupported. Do not substitute a single model.
+- Explicit legacy API requests (`--openrouter`, `--free` or `--model`) use the [OpenRouter workflow](references/openrouter.md) for existing work. Drop `--openrouter` and any `review` prefix before following that reference. `--openrouter --council` selects the legacy API council. Keep that route separate from automatic seat fallback.
 
-## Signed-in CLI workflow
+## Full council workflow
 
-The new commands use native account logins and no OpenRouter key. Never inspect secrets,
-read the skill's .env, switch billing routes, buy credits, or retry on another provider.
-State which services receive the material. Provider overage settings still apply.
-Skip OpenRouter's cost estimate and confirmation for these commands. Avoid sending secrets,
-unrelated conversation history and private data outside the requested scope.
+Use `scripts/h3.py` for both rounds. It checks Claude Code, Codex and agy,
+collects three independent answers, then asks Fable in a fresh session to combine
+all three. State the routes used, including any paid fallback. The helper routes
+a missing CLI, signed-out account or explicit lack of model access to that seat's
+configured OpenRouter model. Claude also handles synthesis, so its fallback can
+bill twice per round. Other account credit settings still apply.
 
-**Plan.** Supply the goal and relevant user constraints on stdin. Use a quoted heredoc with
-a unique delimiter absent from the content. Claude Code can read the project. The default
-planner is Fable 5.2 at xhigh. Append `--check` only when the user requests a review
-as well. Append `--by codex` or `--by agy` to that check for a single reviewer.
+Only the helper may load the fallback key. Never print keys, read .env into chat,
+buy credits, rerun a partial round automatically or switch to a smaller council.
+No legacy cost prompt is needed for automatic fallback. Check the scope for
+secrets and unrelated material before sharing it with providers.
+
+**Plan.** Supply the goal, constraints and a brief account of relevant source files
+and interfaces on stdin. Native planners can inspect the project read-only.
+An OpenRouter seat only sees supplied material. Use a quoted heredoc with a
+unique delimiter absent from the content. Add `--check` for a second full
+council round reviewing the completed plan when requested.
 
 ```bash
 python3 ~/.claude/skills/h3/scripts/h3.py plan - <<'H3_GOAL_7b41'
@@ -47,12 +55,10 @@ Show the saved path, decisions, ordered modules and first copyable assignment. F
 combined check, report corrections separately from the saved draft. Do not implement.
 
 **Review.** Run `python3 ~/.claude/skills/h3/scripts/h3.py review` with the selected
-target and flags. Codex and Gemini via agy receive the same evidence independently.
-`--by codex`, `--by agy` or `--by claude` selects one reviewer. If the author is
-known, avoid using it as the sole judge. Identify any same-model review.
+target and flags. All three members receive the same evidence in fresh sessions.
+If any reviewer also wrote the change, note that overlap.
 
-Check the selected scope for sensitive changes before sending it. Use a scoped,
-redacted context if needed. The default Git diff omits untracked files. Mention exclusions. For a PR, a plan only in
+Use a scoped, redacted context if needed. The default Git diff omits untracked files. Mention exclusions. For a PR, a plan only in
 the chat, a module of a large diff, or scoped context such as relevant tests, use
 `review --context-file PATH` instead of a target. Create a private temporary JSON file
 with `mktemp`, include `diff` for code or `plan_content` for a plan, and optionally
@@ -63,4 +69,4 @@ Split oversized reviews by module and disclose omissions. Reviewers only see sup
 
 **Result.** Check findings against the actual source. Give a single recommendation with
 concrete locations, missing tests, disagreements and next steps. Name failed or skipped
-reviewers. Partial results never count as consensus. Avoid automatic fixes or commits.
+reviewers. Label partial replies as incomplete. Do not present a plan or verdict if synthesis failed. Avoid automatic fixes or commits.

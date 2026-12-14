@@ -8,7 +8,12 @@ Edit `~/.claude/skills/h3/config.json` (or `%USERPROFILE%\.claude\skills\h3\conf
     "claude": "claude-fable-5-2",
     "effort": "xhigh",
     "codex": "gpt-6.3-astra",
-    "agy": "gemini-4-neon-high"
+    "agy": "gemini-4-neon-high",
+    "openrouter": {
+      "claude": "anthropic/claude-fable-5.2",
+      "codex": "openai/gpt-6.3-astra",
+      "agy": "google/gemini-4-neon"
+    }
   },
   "model": "deepseek/deepseek-v4-pro",
   "free_model": "nvidia/nemotron-3-nano-30b-a3b:free",
@@ -28,11 +33,14 @@ Edit `~/.claude/skills/h3/config.json` (or `%USERPROFILE%\.claude\skills\h3\conf
 
 `subscriptions` uses native CLI model names. The effort applies to Claude and Codex.
 For agy, pick a Gemini model and effort together from `agy models`. Run `/h3 doctor`
-to check logins after installation. No OpenRouter key is used in this mode. See the
-[account and credit notes](../README.md#accounts-and-limits) before unattended use.
+to check logins and fallback routes. Keep each `subscriptions.openrouter` entry
+aligned with its native model. The helper uses the corresponding paid model for
+a missing CLI, missing login or explicitly unavailable subscription model. See
+[account and credit notes](../README.md#accounts-and-limits) before use.
 
-The default is one Claude call for planning, with Codex and agy as independent
-reviewers when you request a review. Choose a single reviewer with `--by`.
+Plans and reviews each require three independent contributions and one Claude
+synthesis. The Claude route also applies to synthesis. Include relevant repo facts
+with a direct terminal planning goal since API seats cannot inspect local files.
 Review inputs over 300,000 characters need to be split into smaller modules.
 
 ## OpenRouter options
@@ -170,4 +178,4 @@ For a typical small code review (~10K chars / ~2.5K tokens input):
 
 For a larger review (~50K chars / ~12.5K tokens input): Single ~$0.008, Council ~$0.18
 
-**Default is Single** (DeepSeek V4 Pro) for strong reasoning at very low cost. Use `--free` for zero cost, or `--council` for multi-model consensus.
+**The explicit `--openrouter` default is Single** (DeepSeek V4 Pro) for strong reasoning at very low cost. Use `--free` for zero cost, or `--openrouter --council` for the legacy council.

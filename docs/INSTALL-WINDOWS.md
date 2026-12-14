@@ -20,11 +20,12 @@ Copy-Item -Recurse -Force skill "$env:USERPROFILE\.claude\skills\h3"
 ## 2. Check your subscriptions
 
 With Python 3.9+ installed, sign in using Claude Code, Codex and Antigravity CLI
-for the roles you need. Run `/h3 doctor` in Claude Code. You can now use
+where available. A missing CLI or login uses paid OpenRouter fallback for that seat
+when a key is configured. Both planning and review require all three members. Run `/h3 doctor` in Claude Code. You can now use
 `/h3 plan <goal>`, `/h3 review plan` and `/h3 review`. Check
 [account limits](../README.md#accounts-and-limits) before use.
 
-## Optional OpenRouter dependency
+## Optional dependency for legacy OpenRouter reviews
 
 ```powershell
 pip install requests
