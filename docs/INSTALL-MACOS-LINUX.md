@@ -1,52 +1,48 @@
-# Install - macOS / Linux
+# Install on macOS or Linux
 
-## 1. Clone and Link
+You need Git and Python 3.9+. The default planner and reviewer use the Python standard library, including for paid fallback.
+
+## Install once
 
 ```bash
 git clone https://github.com/heavy3-ai/code-audit.git
 cd code-audit
+python3 --version
 mkdir -p ~/.claude/skills
-ln -sf "$(pwd)/skill" ~/.claude/skills/h3
+test -e ~/.claude/skills/h3 || ln -s "$PWD/skill" ~/.claude/skills/h3
 ```
 
-## 2. Check your subscriptions
+If `~/.claude/skills/h3` already exists, check it with `ls -ld ~/.claude/skills/h3` before linking. For an existing link, [update the clone](#update) instead. For terminal-only use, skip the link and use the full path to `skill/scripts/h3.py`.
 
-With Python 3.9+ installed, sign in using Claude Code, Codex and Antigravity CLI
-where available. A missing CLI or login uses paid OpenRouter fallback for that seat
-when a key is configured. Both planning and review require all three members. Run `/h3 doctor` in Claude Code. You can now use
-`/h3 plan <goal>`, `/h3 review plan` and `/h3 review`. Check
-[account limits](../README.md#accounts-and-limits) before use.
+## Sign in and check the routes
 
-## Optional dependency for legacy OpenRouter reviews
+Install the native CLIs you want to use and sign in to each account. Skip any you have already signed in to.
 
 ```bash
-pip install requests
+claude auth login
+codex login
+agy login
+python3 ~/.claude/skills/h3/scripts/h3.py doctor
 ```
 
-## Optional OpenRouter API key
+Use your Claude, ChatGPT and Google accounts respectively. `doctor` sends no council prompts. Check the reported routes and [account limits](../README.md#accounts-and-limits). All three members are required. If any access is missing, either restore it or [enable paid OpenRouter fallback](CONFIGURATION.md#paid-fallback). An existing key enables automatic charges without another prompt. Keep the key out of the environment and `skill/.env` to prevent this.
 
-Get a free key at [openrouter.ai/keys](https://openrouter.ai/keys)
+## Try it in your project
 
-```bash
-echo 'OPENROUTER_API_KEY=sk-or-xxx' > ~/.claude/skills/h3/.env
+Open Claude Code in the project you want to work on. Run each line separately. Planning and review consume usage.
+
+```text
+/h3 doctor
+/h3 plan Add CSV export without changing the filters
+/h3 review plan
 ```
 
-## Examples
-
-```bash
-/h3 --openrouter # Single OpenRouter review
-/h3 --openrouter --council  # Legacy OpenRouter council
-/h3 pr 123       # Review PR
-```
+Give the assignments to your coding agents. After implementation, run `/h3 review --against plan`. For terminal examples and the optional API-only workflow, see the [command guide](../README.md#quick-start) and [legacy setup](CONFIGURATION.md#legacy-openrouter-reviews).
 
 ## Update
 
-```bash
-cd /path/to/code-audit && git pull
-```
+From the original `code-audit` clone, run `git pull --ff-only`. The link follows the updated files. Restart Claude Code and run `/h3 doctor` before your next plan or review.
 
 ## Uninstall
 
-```bash
-rm ~/.claude/skills/h3
-```
+Confirm `~/.claude/skills/h3` is a symlink with `ls -ld`, then run `unlink ~/.claude/skills/h3`. The clone, its private configuration and [saved plans](CONFIGURATION.md#plans-and-review-inputs) remain on disk.

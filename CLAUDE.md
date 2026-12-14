@@ -6,26 +6,14 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Heavy3 Code Audit (`/h3`) is a planning and review skill. The default path uses signed-in Claude Code, Codex and agy CLIs. See `skill/scripts/h3.py` for commands and `subscriptions.py` for native clients. Run `python3 skill/scripts/h3.py doctor` to check logins. Both planning and review require all three answers plus a Fable synthesis. Only missing seats use the OpenRouter fallback.
 
-Optional OpenRouter modes:
+Explicit legacy OpenRouter reviews (separate from automatic fallback)
 - **Single (--openrouter)**: DeepSeek V4 Pro, up to 200K tokens
-- **Council**: 3-model parallel review (GPT 6.2 Sol + Gemini 4 Carbon + Grok 4.7), up to 200K tokens
-- **Free**: Rotating free models from OpenRouter
+- **Council (--openrouter --council)**: 3-model parallel review (GPT 6.2 Sol + Gemini 4 Carbon + Grok 4.7), up to 200K tokens
+- **Free (--free)**: Rotating free models from OpenRouter
 
 ## Local Development Setup
 
-```bash
-# Symlink for Claude Code discovery
-mkdir -p ~/.claude/skills && ln -sf "$(pwd)/skill" ~/.claude/skills/h3
-
-# Make scripts executable
-chmod +x skill/scripts/*.py
-
-# For OpenRouter only, install the dependency
-pip install requests
-
-# Required only for OpenRouter
-export OPENROUTER_API_KEY="your-key"
-```
+See [setup and testing](CONTRIBUTING.md#development-setup). The default helper and automatic fallback use only the standard library. A key in the environment or `skill/.env` enables paid fallback without a confirmation. Missing access can trigger it, including twice for Claude. Quota exhaustion and ambiguous errors stop the round. Never print credentials.
 
 ## Architecture
 
@@ -47,7 +35,7 @@ skill/
     └── tests/            # pytest suite
 ```
 
-**OpenRouter data flow:**
+**Explicit legacy OpenRouter data flow**
 1. User invokes `/h3 --openrouter` in Claude Code
 2. Claude reads SKILL.md, gathers context (git diff, files, docs)
 3. Context compiled to JSON and passed to review script via `--context-file`
@@ -92,20 +80,22 @@ After symlinking, test in Claude Code:
 - New tests must be added for new functionality
 - Test coverage should not decrease
 
-## Key Implementation Details
+## Legacy review details
 
 - **Model shortcuts**: `--model gpt`, `--model deepseek`, `--model free` resolve to full OpenRouter model IDs
-- **Context limits**: SKILL.md plans reviews around 200K tokens (~800K chars) and splits larger changes. Each reviewer is then cut at its own budget in `max_context_by_model`, which is in CHARACTERS, not tokens (~4 chars per token; e.g. GPT 6.2 Sol 650000 = ~160K tokens)
-- **Large changes**: SKILL.md instructs Claude to detect >50 files or >10K lines and break into module-by-module reviews
+- **Context limits**: references/openrouter.md plans reviews around 200K tokens (~800K chars) and splits larger changes. Each reviewer is then cut at its own budget in `max_context_by_model`, which is in CHARACTERS, not tokens (~4 chars per token; e.g. GPT 6.2 Sol 650000 = ~160K tokens)
+- **Large changes**: references/openrouter.md instructs Claude to detect >50 files or >10K lines and break into module-by-module reviews
 - **PR review**: Uses `gh pr view` and `gh pr diff` for GitHub integration
 - **Council synthesis**: Council mode outputs a comparison table across 3 reviewer perspectives (Correctness/Security/Performance)
 
 ## Updating Models
 
-When the default or a council model changes, update together:
+For the default council, align `subscriptions` with `subscriptions.openrouter` in `skill/config.json` and both example configs. Update README, configuration docs and tests together.
+
+For legacy reviews, keep these files in sync.
 - `skill/config.json`: model ids, the `_note`, and a `max_context_by_model` entry **in characters** that stays under the model's long-context price tier at ~2.5 chars per token
 - `skill/scripts/review.py`: `MODEL_PRICING` (plus `SCHEDULED_PRICE_CHANGES` for an announced reprice), `MODEL_SHORTCUTS` and the `--model` help text; `skill/scripts/council.py`: `DEFAULT_COUNCIL_MODELS`
-- `skill/references/openrouter.md` (pricing table, cost formula, examples), `README.md`, `docs/CONFIGURATION.md`, the role tables in `docs/METHODOLOGY.md`, `examples/`, tests and `TEST_PLAN.md`
+- `skill/references/openrouter.md` (pricing table, cost formula, examples), `README.md`, `docs/CONFIGURATION.md`, the legacy role tables in `docs/METHODOLOGY.md`, `examples/`, tests and `TEST_PLAN.md`
 - On an announced reprice date, references/openrouter.md's cost section too: Claude quotes cost from it, not from `review.py`
 
 Do NOT rename models inside research citations (the Sonar and Grok benchmark tables in `docs/METHODOLOGY.md`): they name the models that were measured.

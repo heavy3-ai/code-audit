@@ -1,10 +1,8 @@
-# Heavy3 Code Audit - The Multi-Model Code Review for Coding Agents
+# Legacy OpenRouter reviews
 
-**Sponsored by [Heavy3.ai](https://heavy3.ai) - Multi-model AI for high-stakes decisions**
+This reference applies after the host selects an explicit `--openrouter`, `--free` or `--model` review. For the default council and automatic paid fallback, follow [the main workflow](../SKILL.md).
 
-You are helping the user get AI-powered code reviews via OpenRouter.
-
-**All features are free and open source:**
+The code is open source. Model usage can incur charges. Available review modes include the following.
 - Single model review with DeepSeek V4 Pro (strong reasoning at low cost)
 - 3-model council with GPT 6.2 Sol + Gemini 4 Carbon + Grok 4.7
 - Optional web search (off by default; see docs/CONFIGURATION.md)
@@ -33,7 +31,7 @@ You are helping the user get AI-powered code reviews via OpenRouter.
 
 ## Smart Detection
 
-**When `/h3` is invoked without explicit targets, automatically detect intent and confirm with user.**
+**When the explicit legacy route has no target, detect intent and confirm with the user.**
 
 ### Detection Priority
 
@@ -133,7 +131,7 @@ When user specifies a range, show commit summary before the review:
 ```
 
 ## Configuration
-Read the config from: `~/.claude/skills/h3/config.json`
+Read these legacy fields from `~/.claude/skills/h3/config.json`
 ```json
 {
   "model": "deepseek/deepseek-v4-pro",
@@ -150,10 +148,7 @@ Read the config from: `~/.claude/skills/h3/config.json`
 }
 ```
 
-API key is stored in `~/.claude/skills/h3/.env`:
-```
-OPENROUTER_API_KEY=your-key-here
-```
+The scripts read `OPENROUTER_API_KEY` from the environment or the installed skill's private `.env`. Never print the key. The same key enables [automatic paid fallback](../../docs/CONFIGURATION.md#paid-fallback) in the default workflow.
 
 ## Mode Routing
 
@@ -177,7 +172,7 @@ OPENROUTER_API_KEY=your-key-here
 
 | Scope | Git Command | Use Case |
 |-------|-------------|----------|
-| Smart (default) | Auto-detected | Let `/h3` figure out what to review |
+| Smart (default) | Auto-detected | Let `/h3 --openrouter` figure out what to review |
 | `--staged` | `git diff --cached` | Force review of only staged changes |
 | `--commit` | `git diff HEAD~1..HEAD` | Force review of the last commit |
 | `<range>` | `git diff <range>` | Review multiple commits (e.g., `HEAD~3..HEAD`) |

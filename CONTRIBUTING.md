@@ -19,18 +19,14 @@ Thank you for your interest in contributing!
 git clone https://github.com/YOUR_USERNAME/code-audit.git
 cd code-audit
 
-# Symlink the skill for testing (recommended)
-mkdir -p ~/.claude/skills
-ln -sf "$(pwd)/skill" ~/.claude/skills/h3
-
-# Make scripts executable
-chmod +x skill/scripts/*.py
-
-# Install Python dependency
-pip install requests
-
-# Make changes and test with /h3 code
+# Run the offline suite in a virtual environment
+python3 -m venv venv
+source venv/bin/activate
+python3 -m pip install -r skill/requirements-dev.txt
+python3 -m pytest skill/scripts/tests -q
 ```
+
+No account or API key is needed for the offline suite. For live testing see the [installation guide](README.md#quick-start) and [manual checks](skill/TEST_PLAN.md). Run `/h3 doctor` first. An existing key can enable paid fallback without confirmation.
 
 ## Guidelines
 
@@ -49,8 +45,11 @@ code-audit/
 │   ├── config.json       # User configuration
 │   ├── TEST_PLAN.md      # Manual integration test plan
 │   └── scripts/
-│       ├── review.py     # Single + free modes: one model reviews
-│       ├── council.py    # Council mode: 3 reviewers in parallel
+│       ├── h3.py         # Full council, plans and reviews
+│       ├── subscriptions.py  # CLI logins and model calls
+│       ├── fallback.py   # Automatic per-member OpenRouter fallback
+│       ├── review.py     # Legacy single and free reviews
+│       ├── council.py    # Legacy API council
 │       ├── list-free-models.py  # Free model discovery
 │       └── tests/        # pytest suite
 ├── docs/                 # Install, configuration, methodology, troubleshooting
