@@ -3,6 +3,7 @@
 import json
 import os
 import re
+import shutil
 import subprocess
 import tempfile
 from pathlib import Path
@@ -50,15 +51,18 @@ def subscription_denied(detail):
 
 def run(argv, folder, data=None):
     env = {key: os.environ[key] for key in ENV_NAMES if key in os.environ}
+    # Resolve npm .cmd launchers on Windows. A broken installed launcher
+    # (e.g. its interpreter is missing) is not evidence of missing access.
+    executable = shutil.which(argv[0])
     try:
         result = subprocess.run(
-            argv, input=data or "", capture_output=True, encoding="utf-8",
+            [executable or argv[0], *argv[1:]], input=data or "", capture_output=True, encoding="utf-8",
             env=env, cwd=folder, timeout=900 if data else 45,
         )
     except FileNotFoundError as exc:
-        if data is None:
+        if data is None and executable is None:
             raise MissingSubscription(f"{argv[0]} CLI missing") from exc
-        raise Unavailable(f"{argv[0]} disappeared during the run") from exc
+        raise Unavailable(f"could not start installed {argv[0]} CLI") from exc
     except subprocess.TimeoutExpired as exc:
         raise Unavailable("timed out") from exc
     except (OSError, UnicodeError) as exc:
@@ -204,6 +208,12 @@ def complete(provider, prompt, config, project=None):
             args = ["codex", "exec", "--json", *CODEX_AUTH, "--ignore-user-config", "--ephemeral",
                     "--skip-git-repo-check", "--sandbox", "read-only", "--color", "never",
                     "-m", model, "-c", f'model_reasoning_effort="{config["effort"]}"', "-"]
+            if project is None:
+                # A review consumes untrusted patches. Read-only alone still
+                # allows local reads via shell commands.
+                args[-1:-1] = ["--disable", "shell_tool", "--disable", "unified_exec",
+                               "--disable", "apps", "--disable", "plugins",
+                               "--disable", "multi_agent", "-c", 'web_search="disabled"']
             output = run(args, project or folder, prompt).stdout
             check_generation_error(provider, output)
             answer = codex_answer(output)

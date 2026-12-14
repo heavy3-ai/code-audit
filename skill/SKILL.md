@@ -32,7 +32,8 @@ collects three independent answers, then asks Fable in a fresh session to combin
 all three. State the routes used, including any paid fallback. The helper routes
 a missing CLI, signed-out account or explicit lack of model access to that seat's
 configured OpenRouter model. Claude also handles synthesis, so its fallback can
-bill twice per round. Other account credit settings still apply.
+bill twice per round. If all three logins are missing, say before running that
+each round will use four paid calls. Other account credit settings still apply.
 
 Only the helper may load the fallback key. Never print keys, read .env into chat,
 buy credits, rerun a partial round automatically or switch to a smaller council.

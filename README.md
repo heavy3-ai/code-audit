@@ -7,6 +7,11 @@ Fable weighs all three answers against the original request, resolves disagreeme
 and produces one master plan or review verdict. Each round requires all three seats.
 The skill is open source under the MIT license.
 
+**Upgrading from the original OpenRouter skill?** Run `/h3 doctor` first.
+The default now uses all three models. If all three native logins are missing
+and a key is configured, a single round can incur four paid OpenRouter calls.
+Use `/h3 --openrouter` for the previous single-model workflow.
+
 ## Quick start
 
 ```bash

@@ -79,7 +79,7 @@ After symlinking, test in Claude Code:
 - `/h3 plan <goal>` - Create a plan
 - `/h3 review plan` - Review the saved plan
 - `/h3 pr <number>` - Review GitHub PR
-- `/h3 --council` - 3-model council review
+- `/h3 --openrouter --council` - Legacy OpenRouter council review
 
 ### Testing Requirements
 

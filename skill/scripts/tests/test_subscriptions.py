@@ -39,6 +39,8 @@ else:
     assert prompt and all(prompt not in a for a in args)
     with (home / (name + ".jsonl")).open("a") as log:
         print(json.dumps([args, prompt, os.getcwd()]), file=log)
+    if name == "claude" and (home / "synthesis.fail").exists() and prompt.startswith("Produce"):
+        sys.exit(8)
     if (home / (name + ".fail")).exists():
         print("quota reached: private details", file=sys.stderr)
         sys.exit(9)
@@ -125,6 +127,8 @@ def test_plan_check_and_later_compare(project):
         assert data["original"]["goal"] == goal
         assert Path(synthesis[2]).resolve() != project.resolve()
     assert "Council verdict" in result.stdout and "Module A" in result.stdout
+    assert "shell_tool" not in codex[0][0]
+    assert {"shell_tool", "unified_exec", "apps", "plugins"}.issubset(codex[1][0])
     assert claude[2][1] == codex[1][1] == agy[1][1] and "Module A" in agy[1][1]
     assert all(Path(c[2]).resolve() != project.resolve() for c in (claude[2], codex[1], agy[1]))
     Path("a.txt").write_text("after\n")
@@ -196,8 +200,10 @@ def test_refuse_unverified_or_exhausted_account(monkeypatch, provider, output):
         assert data is None
         return subprocess.CompletedProcess(args, 0, output, "")
     monkeypatch.setattr(clients, "run", fake_run)
-    with pytest.raises(clients.Unavailable):
+    with pytest.raises(clients.Unavailable) as error:
         clients.check(provider, Path.cwd())
+    expected = clients.Unavailable if provider == "agy" else clients.MissingSubscription
+    assert type(error.value) is expected
 
 
 @pytest.mark.parametrize("provider,output", [
@@ -208,8 +214,9 @@ def test_refuse_unverified_or_exhausted_account(monkeypatch, provider, output):
 ])
 def test_reject_bad_completions(monkeypatch, provider, output):
     monkeypatch.setattr(clients, "run", lambda *args: subprocess.CompletedProcess([], 0, output, ""))
-    with pytest.raises(clients.Unavailable):
+    with pytest.raises(clients.Unavailable) as error:
         clients.complete(provider, "test", {provider: "test", "effort": "xhigh"})
+    assert type(error.value) is clients.Unavailable
 
 
 @pytest.mark.parametrize("missing", clients.PROVIDERS)
@@ -392,3 +399,56 @@ def test_unfinished_save_keeps_previous_plan(project, monkeypatch):
     with pytest.raises(OSError):
         h3.save_plan("new goal", "draft")
     assert "first goal" in h3.read_plan("plan")
+
+
+def test_failed_synthesis_keeps_contributions_but_no_plan(project):
+    Path("synthesis.fail").touch()
+    result = invoke("plan", "build", ok=False)
+    assert result.stdout.count("Unsynthesized contribution") == 3
+    assert "Planning incomplete" in result.stderr
+    assert not list(h3.plans_dir().glob("*.md"))
+
+
+def test_launcher_resolution_and_broken_shim(monkeypatch):
+    monkeypatch.setattr(clients.shutil, "which", lambda name: "/install/codex.cmd")
+    def missing_interpreter(argv, **kwargs):
+        assert argv[0] == "/install/codex.cmd"
+        raise FileNotFoundError()
+    monkeypatch.setattr(subprocess, "run", missing_interpreter)
+    with pytest.raises(clients.Unavailable) as error:
+        clients.check("codex", Path.cwd())
+    assert type(error.value) is clients.Unavailable
+
+
+def test_non_utf8_patch_from_subdir(project, monkeypatch):
+    Path("a.txt").write_bytes(b"updated \xff\n")
+    Path("subdir").mkdir()
+    monkeypatch.chdir("subdir")
+    result = invoke("review")
+    assert "non-UTF-8" in result.stderr and "Untracked files excluded" in result.stderr
+    prompt = json.loads((project / "codex.jsonl").read_text())[1]
+    assert "+updated \ufffd" in prompt
+
+
+@pytest.mark.parametrize("code", [0, 1])
+def test_claude_structured_subscription_error(monkeypatch, code):
+    output = json.dumps({"is_error": True, "result": "This model requires a paid subscription."})
+    monkeypatch.setattr(subprocess, "run", lambda *a, **kw: subprocess.CompletedProcess([], code, output, ""))
+    with pytest.raises(clients.MissingSubscription):
+        clients.complete("claude", "review", {"claude": "test", "effort": "xhigh"})
+
+
+def test_saved_plan_and_explicit_file_and_range(project):
+    h3.save_plan("first", "early version")
+    h3.save_plan("second", "latest version")
+    invoke("review", "plan")
+    Path("design.md").write_text("explicit draft")
+    invoke("review", "design.md")
+    Path("a.txt").write_text("update\n")
+    subprocess.run(["git", "-c", "user.name=Test", "-c", "user.email=test@example.org",
+                    "commit", "-qam", "edit"], check=True)
+    invoke("review", "HEAD~1..HEAD")
+    latest, explicit, revision = calls("codex")
+    assert "latest version" in latest[1] and "early version" not in latest[1]
+    assert "explicit draft" in explicit[1]
+    assert "+update" in revision[1]

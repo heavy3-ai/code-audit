@@ -43,7 +43,7 @@ Get a free key at [openrouter.ai/keys](https://openrouter.ai/keys)
 
 ```bash
 /h3 --openrouter # Single OpenRouter review
-/h3 --council    # 3-model review
+/h3 --openrouter --council  # Legacy OpenRouter council
 /h3 pr 123       # Review PR
 ```
 

@@ -35,7 +35,7 @@ echo 'OPENROUTER_API_KEY=sk-or-xxx' > ~/.claude/skills/h3/.env
 
 ```bash
 /h3 --openrouter # Single OpenRouter review
-/h3 --council    # 3-model review
+/h3 --openrouter --council  # Legacy OpenRouter council
 /h3 pr 123       # Review PR
 ```
 
