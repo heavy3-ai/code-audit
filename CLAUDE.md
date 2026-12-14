@@ -4,8 +4,10 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-Heavy3 Code Audit (`/h3`) is a Claude Code skill providing AI-powered multi-model code reviews via OpenRouter. Modes:
-- **Single (default)**: DeepSeek V4 Pro, up to 200K tokens
+Heavy3 Code Audit (`/h3`) is a planning and review skill. The default path uses signed-in Claude Code, Codex and agy CLIs. See `skill/scripts/h3.py` for commands and `subscriptions.py` for native clients. Run `python3 skill/scripts/h3.py doctor` to check logins. Both planning and review require all three answers plus a Fable synthesis. Only missing seats use the OpenRouter fallback.
+
+Optional OpenRouter modes:
+- **Single (--openrouter)**: DeepSeek V4 Pro, up to 200K tokens
 - **Council**: 3-model parallel review (GPT 6.2 Sol + Gemini 4 Carbon + Grok 4.7), up to 200K tokens
 - **Free**: Rotating free models from OpenRouter
 
@@ -18,10 +20,10 @@ mkdir -p ~/.claude/skills && ln -sf "$(pwd)/skill" ~/.claude/skills/h3
 # Make scripts executable
 chmod +x skill/scripts/*.py
 
-# Install dependency
+# For OpenRouter only, install the dependency
 pip install requests
 
-# Required env var
+# Required only for OpenRouter
 export OPENROUTER_API_KEY="your-key"
 ```
 
@@ -36,14 +38,17 @@ skill/
 ├── TEST_PLAN.md          # Manual integration test plan
 ├── requirements-dev.txt  # pytest dependencies
 └── scripts/
+    ├── h3.py             # Plan storage, review inputs, and command routing
+    ├── subscriptions.py  # Native account checks and CLI adapters
+    ├── fallback.py       # Per-seat OpenRouter fallback
     ├── review.py         # Single + free modes: OpenRouter calls, prompts, pricing, cost estimate
     ├── council.py        # Council mode: 3 reviewers in parallel
     ├── list-free-models.py # OpenRouter free model discovery
     └── tests/            # pytest suite
 ```
 
-**Data Flow:**
-1. User invokes `/h3 code|plan|pr <number>` in Claude Code
+**OpenRouter data flow:**
+1. User invokes `/h3 --openrouter` in Claude Code
 2. Claude reads SKILL.md, gathers context (git diff, files, docs)
 3. Context compiled to JSON and passed to review script via `--context-file`
 4. Script calls OpenRouter API, returns review
@@ -70,10 +75,11 @@ python -m pytest tests/test_council.py -v
 ### Manual Integration Tests
 
 After symlinking, test in Claude Code:
-- `/h3 code` - Review uncommitted changes
-- `/h3 plan` - Review implementation plan
+- `/h3 review` - Review tracked changes
+- `/h3 plan <goal>` - Create a plan
+- `/h3 review plan` - Review the saved plan
 - `/h3 pr <number>` - Review GitHub PR
-- `/h3 --council` - 3-model council review
+- `/h3 --openrouter --council` - Legacy OpenRouter council review
 
 ### Testing Requirements
 
@@ -99,7 +105,7 @@ After symlinking, test in Claude Code:
 When the default or a council model changes, update together:
 - `skill/config.json`: model ids, the `_note`, and a `max_context_by_model` entry **in characters** that stays under the model's long-context price tier at ~2.5 chars per token
 - `skill/scripts/review.py`: `MODEL_PRICING` (plus `SCHEDULED_PRICE_CHANGES` for an announced reprice), `MODEL_SHORTCUTS` and the `--model` help text; `skill/scripts/council.py`: `DEFAULT_COUNCIL_MODELS`
-- `skill/SKILL.md` (pricing table, cost formula, examples), `README.md`, `docs/CONFIGURATION.md`, the role tables in `docs/METHODOLOGY.md`, `examples/`, tests and `TEST_PLAN.md`
-- On an announced reprice date, SKILL.md's cost section too: Claude quotes cost from it, not from `review.py`
+- `skill/references/openrouter.md` (pricing table, cost formula, examples), `README.md`, `docs/CONFIGURATION.md`, the role tables in `docs/METHODOLOGY.md`, `examples/`, tests and `TEST_PLAN.md`
+- On an announced reprice date, references/openrouter.md's cost section too: Claude quotes cost from it, not from `review.py`
 
 Do NOT rename models inside research citations (the Sonar and Grok benchmark tables in `docs/METHODOLOGY.md`): they name the models that were measured.

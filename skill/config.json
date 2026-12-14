@@ -1,4 +1,15 @@
 {
+  "subscriptions": {
+    "claude": "claude-fable-5-2",
+    "effort": "xhigh",
+    "codex": "gpt-6.3-astra",
+    "agy": "gemini-4-neon-high",
+    "openrouter": {
+      "claude": "anthropic/claude-fable-5.2",
+      "codex": "openai/gpt-6.3-astra",
+      "agy": "google/gemini-4-neon"
+    }
+  },
   "model": "deepseek/deepseek-v4-pro",
   "free_model": "nvidia/nemotron-3-nano-30b-a3b:free",
   "council_models": {

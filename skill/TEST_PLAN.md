@@ -1,13 +1,31 @@
 # Heavy3 Code Audit - Test Plans
 
-## Quick Manual Test Checklist (~10 min)
+## Subscription checks
+
+Run the offline suite with `python3 -m pytest skill/scripts/tests` from the repository
+root. The subscription tests use stub executables and a temporary Git repository.
+Run `/h3 doctor` to check real logins without sending a prompt.
+
+For an opt-in live test with a disposable project and no secrets, check credit settings
+first. The following steps consume quota.
+
+1. `/h3 plan Add a CSV export --check` should save a private Markdown plan with the goal
+   and produce a second full-council verdict. Check that the project remains unchanged.
+2. Make a small tracked edit that omits a requirement. `/h3 review --against plan`
+   should compare it with the original request, using all three reviewers.
+3. `/h3 review plan` should recheck the saved plan without another planning call.
+
+## OpenRouter manual checks
+
+Select the API route with `--openrouter` for the legacy examples below unless they
+already use `--free` or `--model`. For the legacy council use `--openrouter --council`.
 
 ### Setup (2 min)
 
 ```bash
 # Verify setup
 ls -la ~/.claude/skills/h3           # Symlink exists
-echo $OPENROUTER_API_KEY             # API key set
+test -n "$OPENROUTER_API_KEY"             # API key set
 python -c "import requests"          # Dependency installed
 ```
 
@@ -45,7 +63,7 @@ python -c "import requests"          # Dependency installed
 ```bash
 cd /Users/anh/Documents/Projects/code-audit/skill/scripts
 python -m pytest tests/ -v --tb=short
-# Expected: 131 passed
+
 ```
 
 ### Critical Path (if only 3 min)
@@ -63,8 +81,8 @@ python -m pytest tests/ -v --tb=short
 
 | ID | Test | Command | Expected | ☐ |
 |----|------|---------|----------|---|
-| E1 | API key via env | `echo $OPENROUTER_API_KEY` | Key displayed | ☐ |
-| E2 | API key via .env | `cat ~/.claude/skills/h3/.env` | Contains key | ☐ |
+| E1 | API key via env | `test -n "$OPENROUTER_API_KEY"` | Exit code 0 | ☐ |
+| E2 | API key via .env | `test -s ~/.claude/skills/h3/.env` | File exists and is nonempty | ☐ |
 | E3 | Config valid | `python -m json.tool < ~/.claude/skills/h3/config.json` | Valid JSON | ☐ |
 | E4 | Config structure | Check config.json | Has model, enable_web_search | ☐ |
 | E5 | Scripts executable | `ls -la ~/.claude/skills/h3/scripts/*.py` | Execute perms | ☐ |
