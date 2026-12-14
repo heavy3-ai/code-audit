@@ -64,29 +64,19 @@ def run(argv, folder, data=None):
     except (OSError, UnicodeError) as exc:
         raise Unavailable(f"unable to run {argv[0]} ({type(exc).__name__})") from exc
     if result.returncode:
-        # CLI diagnostics may contain prompts, usernames or credentials.
-        detail = result.stderr + result.stdout
-        if re.search(r'quota (exceeded|exhausted|reached)|usage limit|rate.limit|'
-                     r'out of (credits|quota)|limit reached', detail, re.I):
-            raise Unavailable("usage limit reached, check quota before retrying")
-        # Inspect only account diagnostics, never a model's generated answer.
-        if data is None and re.search(
-            r'not (?:logged|signed) in|no active (?:subscription|account)|'
-            r'please (?:log|sign) in|authentication required|"loggedIn"\s*:\s*false',
-            detail, re.I,
-        ):
-            raise MissingSubscription("no subscription login")
-        if data is not None:
-            diagnostic = result.stderr
-            if argv[0] == "claude":
-                try:
-                    info = json.loads(result.stdout)
-                except ValueError:
-                    info = None
-                if isinstance(info, dict) and info.get("is_error") is True:
-                    diagnostic += str(info.get("result"))
-            if subscription_denied(diagnostic):
-                raise MissingSubscription("selected model unavailable on this plan")
+        # Never infer billing permission from stderr that can echo source,
+        # prompts or generated text. Only login checks have no user payload.
+        if data is None:
+            detail = result.stderr + result.stdout
+            reject_quota(detail)
+            if re.search(
+                r'not (?:logged|signed) in|no active (?:subscription|account)|'
+                r'please (?:log|sign) in|authentication required|"loggedIn"\s*:\s*false',
+                detail, re.I,
+            ):
+                raise MissingSubscription("no subscription login")
+        else:
+            check_generation_error(argv[0], result.stdout)
         raise Unavailable(f"exit {result.returncode}, check login, model access and CLI version")
     return result
 
@@ -99,6 +89,63 @@ def envelope(text):
     if not isinstance(value, dict):
         raise Unavailable("unexpected CLI response")
     return value
+
+
+def reject_quota(detail):
+    if re.search(r'quota (exceeded|exhausted|reached)|usage limit|rate.limit|'
+                 r'out of (credits|quota)|limit reached', detail, re.I):
+        raise Unavailable("usage limit reached, check quota before retrying")
+
+
+def check_generation_error(provider, output):
+    """Only explicit errors in the native client's final result can change routing."""
+    if not output.strip():
+        return
+    if provider == "claude":
+        reply = envelope(output)
+        if reply.get("is_error") is not True:
+            return
+        detail = reply.get("result")
+    else:
+        final = envelope(output.rstrip().splitlines()[-1])
+        if provider == "agy":
+            reply = final.get("result")
+            if final.get("event") != "result" or not isinstance(reply, dict) or reply.get("status") != "ERROR":
+                return
+            detail = reply.get("error")
+        elif final.get("type") == "turn.failed":
+            detail = final.get("error")
+        elif final.get("type") == "error":
+            detail = final.get("message")
+        else:
+            return
+    if isinstance(detail, dict):
+        detail = detail.get("message")
+    if isinstance(detail, str):
+        reject_quota(detail)
+        if subscription_denied(detail):
+            raise MissingSubscription("selected model unavailable on this plan")
+    raise Unavailable(f"{provider} did not complete the request")
+
+
+def codex_answer(output):
+    answer = None
+    completed = False
+    for line in output.splitlines():
+        if not line.strip():
+            continue
+        event = envelope(line)
+        if event.get("type") == "turn.failed":
+            raise Unavailable("Codex turn failed")
+        if event.get("type") == "turn.completed":
+            completed = True
+        item = event.get("item")
+        if (event.get("type") == "item.completed" and isinstance(item, dict)
+                and item.get("type") == "agent_message"):
+            answer = item.get("text")
+    if not completed:
+        raise Unavailable("Codex did not finish")
+    return answer
 
 
 def check(provider, folder):
@@ -144,20 +191,22 @@ def complete(provider, prompt, config, project=None):
                     "--no-session-persistence", "--disable-slash-commands",
                     "--permission-mode", "dontAsk", "--output-format", "json",
                     "--tools", "Read,Glob,Grep" if project else ""]
-            reply = envelope(run(args, project or folder, prompt).stdout)
+            output = run(args, project or folder, prompt).stdout
+            check_generation_error(provider, output)
+            reply = envelope(output)
             if reply.get("is_error") or reply.get("subtype") != "success":
-                if reply.get("is_error") and subscription_denied(str(reply.get("result"))):
-                    raise MissingSubscription("selected model unavailable on this plan")
                 raise Unavailable("Claude did not finish, check plan limits and model access")
             used = reply.get("modelUsage") or {}
             if not isinstance(used, dict) or not any(key.split("[")[0] == model for key in used):
                 raise Unavailable(f"could not verify requested Claude model {model}")
             answer = reply.get("result")
         elif provider == "codex":
-            args = ["codex", "exec", *CODEX_AUTH, "--ignore-user-config", "--ephemeral",
+            args = ["codex", "exec", "--json", *CODEX_AUTH, "--ignore-user-config", "--ephemeral",
                     "--skip-git-repo-check", "--sandbox", "read-only", "--color", "never",
                     "-m", model, "-c", f'model_reasoning_effort="{config["effort"]}"', "-"]
-            answer = run(args, project or folder, prompt).stdout
+            output = run(args, project or folder, prompt).stdout
+            check_generation_error(provider, output)
+            answer = codex_answer(output)
         else:
             settings = json.loads(AGY_SETTINGS)
             if project:
@@ -167,14 +216,14 @@ def complete(provider, prompt, config, project=None):
                     "--output-format", "stream-json"]
             data = json.dumps({"event": "user", "message": {"content": prompt}}) + "\n"
             reply = None
-            for line in run(args, project or folder, data).stdout.splitlines():
+            output = run(args, project or folder, data).stdout
+            check_generation_error(provider, output)
+            for line in output.splitlines():
                 if line.strip():
                     event = envelope(line)
                     if event.get("event") == "result":
                         reply = event.get("result")
             if not isinstance(reply, dict) or reply.get("status") != "SUCCESS":
-                if isinstance(reply, dict) and subscription_denied(str(reply.get("error"))):
-                    raise MissingSubscription("selected model unavailable on this plan")
                 raise Unavailable("agy did not finish, check agy usage and model access")
             answer = reply.get("response")
         if not isinstance(answer, str) or not answer.strip():

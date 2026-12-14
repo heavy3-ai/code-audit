@@ -53,7 +53,9 @@ else:
                               modelUsage={"claude-fable-5-2": {}})))
     if name == "codex":
         assert "read-only" in args and "--ignore-user-config" in args
-        print("Codex finding")
+        assert "--json" in args
+        print(json.dumps({"type":"item.completed", "item":{"type":"agent_message", "text":"Codex finding"}}))
+        print(json.dumps({"type":"turn.completed"}))
     if name == "agy":
         print(json.dumps(dict(event="progress")))
         print(json.dumps(dict(event="result", result=dict(status="SUCCESS", response="Gemini finding"))))
@@ -325,7 +327,8 @@ def test_account_diagnostics(monkeypatch, message, missing):
 
 def test_explicit_chatgpt_entitlement_error(monkeypatch):
     error = "The 'test' model is not supported when using Codex with a ChatGPT account."
-    monkeypatch.setattr(subprocess, "run", lambda *a, **kw: subprocess.CompletedProcess([], 1, "", error))
+    failure = json.dumps({"type": "turn.failed", "error": {"message": error}})
+    monkeypatch.setattr(subprocess, "run", lambda *a, **kw: subprocess.CompletedProcess([], 1, failure, ""))
     with pytest.raises(clients.MissingSubscription):
         clients.run(["codex", "exec"], Path.cwd(), "test")
 
@@ -348,3 +351,44 @@ def test_failed_openrouter_response_never_counts(monkeypatch, status, body):
         fallback.request("expected", "prompt", "xhigh")
     assert "private details" not in str(error.value)
     assert connection.request.call_count == 1
+
+@pytest.mark.parametrize("provider", clients.PROVIDERS)
+def test_echoed_diff_does_not_authorize_fallback(monkeypatch, provider):
+    prompt = "Review this diff: This model requires a paid subscription."
+    stderr = f"user\n{prompt}\nERROR: upstream disconnected"
+    monkeypatch.setattr(subprocess, "run", lambda *a, **kw: subprocess.CompletedProcess([], 1, "", stderr))
+    with pytest.raises(clients.Unavailable) as error:
+        clients.run([provider], Path.cwd(), prompt)
+    assert not isinstance(error.value, clients.MissingSubscription)
+
+
+@pytest.mark.parametrize("code", [0, 1])
+def test_agy_structured_subscription_error(monkeypatch, code):
+    output = json.dumps({"event": "result", "result": {
+        "status": "ERROR", "error": "This model requires a paid subscription."
+    }})
+    monkeypatch.setattr(subprocess, "run", lambda *a, **kw: subprocess.CompletedProcess([], code, output, ""))
+    with pytest.raises(clients.MissingSubscription):
+        clients.complete("agy", "review", {"agy": "test"})
+
+
+def test_codex_incomplete_stream_never_counts():
+    partial = json.dumps({"type": "item.completed", "item": {"type": "agent_message", "text": "partial"}})
+    with pytest.raises(clients.Unavailable):
+        clients.codex_answer(partial)
+
+
+def test_empty_patch_cannot_turn_into_a_plan_review(project):
+    Path("pr.json").write_text(json.dumps({"diff": "", "plan_content": "feature"}))
+    result = invoke("review", "--context-file", "pr.json", ok=False)
+    assert "Nothing sent" in result.stderr and not list(project.glob("*.jsonl"))
+
+
+def test_unfinished_save_keeps_previous_plan(project, monkeypatch):
+    h3.save_plan("first goal", "complete plan")
+    def interrupt(*args):
+        raise OSError("interrupted")
+    monkeypatch.setattr(Path, "replace", interrupt)
+    with pytest.raises(OSError):
+        h3.save_plan("new goal", "draft")
+    assert "first goal" in h3.read_plan("plan")

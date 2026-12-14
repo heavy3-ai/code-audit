@@ -72,12 +72,13 @@ def save_plan(goal, answer):
     folder = plans_dir()
     folder.mkdir(parents=True, mode=0o700, exist_ok=True)
     prefix = datetime.now().strftime("%Y%m%d-%H%M%S-%f-")
-    with tempfile.NamedTemporaryFile("w", dir=folder, prefix=prefix, suffix=".md",
+    # Only complete, closed plans should be visible to a concurrent "review plan".
+    with tempfile.NamedTemporaryFile("w", dir=folder, prefix=prefix, suffix=".tmp",
                                      encoding="utf-8", delete=False) as file:
-        # A later audit must be able to catch requirements the draft omitted.
+        pending = Path(file.name)
         request = "\n".join("> " + line for line in goal.splitlines())
         file.write(f"## Original request\n\n{request}\n\n{answer}\n")
-    return Path(file.name)
+    return pending.replace(pending.with_suffix(".md"))
 
 
 def read_plan(target):
@@ -120,7 +121,8 @@ def review_context(args):
             if git("ls-files", "--others", "--exclude-standard"):
                 print("Tracked changes only. Untracked files excluded.", file=sys.stderr)
         context = {"diff": git("diff", "--no-ext-diff", "--no-textconv", *revisions, "--")}
-    field = "plan_content" if context.get("plan_content") and not context.get("diff") else "diff"
+    # An empty implementation patch cannot become a successful plan review.
+    field = "diff" if "diff" in context or context.get("review_type") in ("pr", "code") else "plan_content"
     if not isinstance(context.get(field), str) or not context[field].strip():
         raise ValueError("No changes or plan to review. Nothing sent.")
     if args.against:
