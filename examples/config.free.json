@@ -1,8 +1,19 @@
 {
+  "subscriptions": {
+    "claude": "claude-fable-5-2",
+    "effort": "xhigh",
+    "codex": "gpt-6.3-astra",
+    "agy": "gemini-4-neon-high",
+    "openrouter": {
+      "claude": "anthropic/claude-fable-5.2",
+      "codex": "openai/gpt-6.3-astra",
+      "agy": "google/gemini-4-neon"
+    }
+  },
   "model": "nvidia/nemotron-3-nano-30b-a3b:free",
   "free_model": "nvidia/nemotron-3-nano-30b-a3b:free",
   "reasoning": "high",
   "docs_folder": "documents",
   "enable_web_search": false,
-  "_note": "Use /h3 --free to use this model. Free models rotate on OpenRouter. Web search not available with :free models."
+  "_note": "The full council uses subscriptions first. Missing access can trigger paid OpenRouter fallback with a configured key. Use /h3 --free for an explicit free model review. Free models rotate."
 }

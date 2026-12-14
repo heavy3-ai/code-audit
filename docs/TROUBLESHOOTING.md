@@ -1,84 +1,45 @@
 # Troubleshooting
 
-## Common Issues
+Start with `/h3 doctor` in Claude Code or `python3 /path/to/code-audit/skill/scripts/h3.py doctor` in a terminal. On Windows, use `py -3` in place of `python3`. The helper checks accounts and routing without prompting council models. Never share credentials or a private diff when reporting a problem.
 
-### "OPENROUTER_API_KEY environment variable not set"
+## An unexpected paid route appears
 
-**macOS/Linux:**
-```bash
-# Add to ~/.zshrc or ~/.bashrc
-export OPENROUTER_API_KEY="your-key-here"
+Stop before starting a plan or review. The helper checks the CLIs in the host's environment. A missing CLI, missing subscription login or explicit denial of model access can route that member to OpenRouter. Check each account in the same shell you use to launch Claude Code.
 
-# Then reload
-source ~/.zshrc
-```
+| Member | Check | Restore access |
+| --- | --- | --- |
+| Claude | `claude auth status` | `claude auth login` with a Claude subscription |
+| Codex | `codex login status` | `codex login` with ChatGPT |
+| Gemini | `agy usage` | `agy login` with Google |
 
-**Windows PowerShell:**
-```powershell
-# Set permanently
-[System.Environment]::SetEnvironmentVariable("OPENROUTER_API_KEY", "your-key", "User")
+The helper uses each CLI's own login. Check PATH if a binary is missing. Restart the host after changing settings. A successful login check cannot guarantee access to a particular model.
 
-# Restart terminal
-```
+**To prevent paid fallback**, remove `OPENROUTER_API_KEY` from the host environment and from the installed skill's `.env`. An old key can enable charges automatically. Also review [provider overage settings](../README.md#accounts-and-limits).
 
-**Windows Command Prompt:**
-```cmd
-setx OPENROUTER_API_KEY "your-key-here"
-:: Restart terminal
-```
+## “Council unavailable. No prompts sent.”
 
-### "requests module not found"
+All three members and Claude synthesis are required. Follow the reason for each blocked member.
 
-```bash
-pip install requests
-```
+- **Configure the fallback model and key** — Restore native access or opt into [paid fallback](CONFIGURATION.md#paid-fallback). Check the matching `subscriptions.openrouter` entry. The helper reads `.env` next to the installed `config.json`.
+- **Quota or usage limit** — Wait for the provider's reset. Check `agy usage` for exhausted Gemini limits. Exhaustion does not authorize fallback.
+- **Could not start, timed out or unexpected response** — Check the installed CLI version and login directly. A broken launcher or ambiguous response stops the run. Native account checks time out after 45 seconds each.
+- **Check subscriptions in skill/config.json** — Merge the `subscriptions` section from [the current config](../skill/config.json) if you have an older customized file.
 
-Or if you have multiple Python versions:
-```bash
-python3 -m pip install requests
-```
+## Doctor passed but the round failed
 
-### Skill not appearing in Claude Code
+- `doctor` checks for a key only if needed. It cannot verify API access, credit balances or model eligibility. Check the [OpenRouter model ID](https://openrouter.ai/models), [key](https://openrouter.ai/keys) and available credit if the API returns an error.
+- Native generation has a 900-second timeout. The OpenRouter fallback connection uses a 600-second timeout. Check the cause before retrying. Some parallel calls may already have used quota or incurred charges.
+- **Unsynthesized contributions** are partial results. A failed planning round leaves the last complete plan intact. If only the second round of `plan … --check` failed, run `/h3 review plan` to review the saved draft without paying for another planning round.
 
-1. Verify the skill is in the correct location:
-   - macOS/Linux: `~/.claude/skills/h3/`
-   - Windows: `%USERPROFILE%\.claude\skills\h3\`
+## The review is empty or checks the wrong plan
 
-2. Check the SKILL.md file exists and has valid YAML frontmatter
+- Run `git status` and `git diff HEAD` in the intended project. The default review excludes untracked files. Stage only the files you intend to share for `/h3 review --staged`. Use `/h3 review --commit` for an already committed change.
+- `plan` means the latest saved plan for this checkout across branches. Check the printed file path. Use `/h3 review path/to/plan.md` to review a particular plan or `/h3 review --against path/to/plan.md` to compare code to it.
+- For oversized inputs or replies, [split by module](CONFIGURATION.md#plans-and-review-inputs). Each separate review consumes a full round.
+- For `/h3 pr 123`, check `gh auth status` and access to the repository. The Claude Code skill gathers the PR. The Python helper accepts prepared evidence with `review --context-file PATH`.
 
-3. Restart Claude Code
+## The skill or a dependency is missing
 
-### "Permission denied" when running script (macOS/Linux)
-
-```bash
-chmod +x ~/.claude/skills/h3/scripts/review.py
-chmod +x ~/.claude/skills/h3/scripts/list-free-models.py
-```
-
-### API request timeout
-
-The default timeout is 120 seconds. For very large reviews, the model may need more time. This is a limitation of reasoning models.
-
-Try:
-1. Reduce the amount of code being reviewed
-2. Use a faster model (e.g., `deepseek/deepseek-v4-flash`)
-3. Set `"reasoning": "medium"` or `"none"` in config.json
-
-### Invalid API key error
-
-1. Verify your key at https://openrouter.ai/keys
-2. Check for extra spaces or quotes in the environment variable
-3. Ensure you have credits in your OpenRouter account
-
-### Free model not working
-
-Free models rotate on OpenRouter. The model in your config may no longer be available.
-
-1. Run the list utility to see current free models:
-   ```bash
-   python ~/.claude/skills/h3/scripts/list-free-models.py
-   ```
-
-2. Update `free_model` in your config.json with a current free model
-
-3. Check OpenRouter status: https://openrouter.ai/models
+- Check that `~/.claude/skills/h3/SKILL.md` exists in the installed folder and restart Claude Code. See [macOS and Linux](INSTALL-MACOS-LINUX.md) or [Windows](INSTALL-WINDOWS.md).
+- `requests` is required only for the [legacy API workflow](CONFIGURATION.md#legacy-openrouter-reviews). The default helper and its automatic fallback use the standard library.
+- If `/h3 --free` stops working, check available models with `python3 ~/.claude/skills/h3/scripts/list-free-models.py` and update `free_model`. This setting never selects a free replacement for a missing subscription.

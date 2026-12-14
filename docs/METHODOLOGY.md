@@ -1,24 +1,34 @@
-# Code Audit Methodology
+# How Heavy3 Code Audit works
 
-> **[View Landing Page](https://heavy3.ai/code-audit)** | **[GitHub](https://github.com/heavy3-ai/code-audit)**
+[Command guide](../README.md) · [Subscription and fallback settings](CONFIGURATION.md) · [Implementation](../skill/scripts/h3.py)
 
-This document explains the research-backed principles behind Heavy3 Code Audit's design.
+## One goal, three proposals, one master plan
 
-## Table of Contents
+1. **Check access.** The [native adapters](../skill/scripts/subscriptions.py) check Claude Code, Codex and Antigravity. Missing access can select a [paid OpenRouter route](CONFIGURATION.md#paid-fallback) for that member. The helper resolves all three routes before sending a prompt.
+2. **Plan independently.** Claude, Codex and Gemini work in parallel from the same goal and constraints. Native planners can inspect the checkout read-only. A planner on OpenRouter relies on the supplied text. Include important interfaces and project facts so every planner has them.
+3. **Reconcile proposals.** A fresh Claude invocation receives the original request and all three proposals. It weighs evidence, identifies conflicts and produces an ordered plan with dependencies, copyable assignments, tests and acceptance criteria.
+4. **Hand off deliberately.** The helper saves the request and plan as Markdown outside the repository. You decide who implements each module and when. Add `--check` to review the saved plan in a second full round. The review stays separate from the draft.
 
-1. [The Synthesis Table](#the-synthesis-table-trademark-feature) - Our trademark feature
-2. [The Council](#the-council) - Three specialized reviewers
-3. [Why Multi-Model?](#why-multi-model) - Research backing
-4. [Plan Review](#planarchitecture-review-the-missing-piece) - Review before you code
-5. [Context Engineering](#what-context-to-send-for-high-quality-reviews) - What context to send
-6. [Context Positioning](#context-positioning-the-lost-in-the-middle-problem) - Lost in the Middle
-7. [Large Change Handling](#large-change-handling) - 50+ files, 10K+ lines
-8. [Implementation Details](#our-implementation-verified) - Code references
-9. [Academic References](#references) - Peer-reviewed sources
+## One review verdict
 
----
+All three reviewers independently assess the same supplied evidence in fresh sessions. A plan review looks for feasibility gaps, missing dependencies and weak acceptance tests. A code or PR review looks for concrete regressions and unmet requirements. Use `/h3 review --against plan` to include the original request and plan alongside the diff.
 
-## The Synthesis Table (Trademark Feature)
+Claude then compares the reviews against the evidence. It should preserve credible minority findings and distinguish missing information from defects. For example, two reviewers may find that a draft survives a reload while the third notices that storage keys omit the user ID. A useful verdict explains how a second account could see the draft and requests a test for that case. A majority vote would miss the risk.
+
+If any contribution or synthesis fails, the round has no final verdict. The helper labels available replies as unsynthesized. Verify findings in the source and run the actual tests before merging.
+
+## Evidence and privacy
+
+The helper sends the selected material to model providers. A fallback request goes through [OpenRouter](../skill/scripts/fallback.py). If Claude needs fallback for synthesis, OpenRouter also receives the original input and all three answers. Inspect diffs and redact private material first. See [plans and review inputs](CONFIGURATION.md#plans-and-review-inputs) for scope, storage and size limits.
+
+## Background on the original OpenRouter workflow
+
+The remainder of this document records the design and research behind the **legacy** `/h3 --openrouter` and `/h3 --openrouter --council` workflows. Their specialist roles, optional web search, context budgets, example outputs and historical benchmarks are specific to that design. The current full council uses the same task for all three independent members.
+
+<details>
+<summary>Legacy role tables, research and references</summary>
+
+## The legacy synthesis table
 
 After council review, Claude synthesizes all findings into a **3-column comparison table**—our trademark feature that differentiates Heavy3 Code Audit from other tools.
 
@@ -45,7 +55,7 @@ After council review, Claude synthesizes all findings into a **3-column comparis
 
 ---
 
-## The Council
+## The legacy council
 
 Three specialized reviewers. With web search turned on (`enable_web_search`, off by default), each searches its own source:
 
@@ -90,7 +100,7 @@ The Kilo AI test specifically evaluated Grok 4 on prototype pollution, agentic A
 | Gemini Flash Study | Gemini 2.0 Flash achieves 63.89% accuracy |
 | False Positive Rate | Up to 24.80% of correct code receives incorrect suggestions |
 
-**Every model has different blind spots.** The GPT-5.2 / Gemini 3 Pro / Opus 4.5 numbers below come from [Sonar's Dec 2025 analysis](https://www.sonarsource.com/blog/new-data-on-code-quality-gpt-5-2-high-opus-4-5-gemini-3-and-more/) of millions of lines of generated code, and keep the names of the models Sonar measured. Heavy3's council has since moved on to GPT 6.2 Sol (Correctness) and Gemini 4 Carbon (Performance), but the underlying insight (each architecture fails differently) still motivates the council design.
+**Every model has different blind spots.** The GPT-5.2 / Gemini 3 Pro / Opus 4.5 numbers below come from [Sonar's Dec 2025 analysis](https://www.sonarsource.com/blog/new-data-on-code-quality-gpt-5-2-high-opus-4-5-gemini-3-and-more/) of millions of lines of generated code, and keep the names of the models Sonar measured. The legacy API council has since moved on to GPT 6.2 Sol (Correctness) and Gemini 4 Carbon (Performance), but the underlying insight (each architecture fails differently) still motivates the council design.
 
 | Model | Strength | Weakness |
 |-------|----------|----------|
@@ -205,29 +215,11 @@ Heavy3 Code Audit uniquely offers **pre-implementation validation**:
 
 **Usage:**
 ```bash
-/h3 plan.md           # Review a specific plan file
-/h3                   # Smart detection finds plan.md in cwd or ~/.claude/plans/
+/h3 --openrouter plan.md           # Review a specific plan file
+/h3 --openrouter      # Smart detection finds plan.md in cwd or ~/.claude/plans/
 ```
 
 ---
-
-## Our Implementation (Verified)
-
-| Documented Practice | Code Location | Status |
-|---------------------|---------------|--------|
-| Conversation context at very start | `review.py:350-366` | Verified |
-| Diff at start of context | `review.py:385-388` | Verified |
-| Full file contents included | `review.py:390-393` | Verified |
-| Test files included | `review.py:400-403` | Verified |
-| Documentation included | `review.py:395-398` | Verified |
-| PR metadata for PR reviews | `review.py:373-383` | Verified |
-| Context truncation with marker | `review.py:472-473` | Verified |
-| Retry with exponential backoff | `review.py:38-70` | Verified |
-| Streaming response | `review.py:531-556` | Verified |
-| 3-model parallel execution | `council.py:514-540` | Verified |
-| Specialized prompts per role | `council.py:73-226` | Verified |
-| Web search integration | `council.py:375-377` | Verified |
-| Cross-file dependencies | `review.py:406-409`, `council.py:333-336` | Verified |
 
 **JSON Structure Sent to Models**:
 
@@ -331,7 +323,7 @@ Reports and analysis from industry sources:
 
 ---
 
-## Summary
+## Legacy design summary
 
 | Principle | Research Basis | Implementation |
 |-----------|---------------|----------------|
@@ -343,3 +335,5 @@ Reports and analysis from industry sources:
 | **Graceful degradation** | Token limits | Truncation markers, module-by-module |
 | **Streaming UX** | Response latency | Single streams, Council shows progress |
 | **Retry resilience** | Transient failures | Exponential backoff (2s, 4s, 8s) |
+
+</details>

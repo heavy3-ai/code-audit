@@ -44,5 +44,5 @@
     "nvidia/nemotron-3-nano-30b-a3b:free": 300000
   },
   "enable_web_search": false,
-  "_note": "Default: DeepSeek V4 Pro (strong reasoning at low cost). Council uses 3 models (GPT 6.2 Sol + Gemini 4 Carbon + Grok 4.7). Use --council for 3-model review. max_context and max_context_by_model are CHARACTER budgets (~4 chars per token): GPT 650K (~160K tokens) and Grok 480K (~120K tokens) stay under their 272K / 200K-token price tiers down to ~2.4 chars per token (dense code, JSON, non-English docs). web_search disabled 2026-04-14 — OpenRouter :online + Exa plugin returns HTTP 500 for large PR contexts (180K+ tokens), and the fallback path leaves responses truncated mid-stream. Re-enable once upstream fix lands."
+  "_note": "Planning and review use subscriptions first. Missing access uses subscriptions.openrouter with a configured key and can incur charges. The other settings below subscriptions apply to explicit legacy reviews. Use --openrouter --council for the legacy council. Context budgets count characters. Web search is off by default."
 }

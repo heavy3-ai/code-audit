@@ -1,60 +1,45 @@
-# Install - Windows
+# Install on Windows
 
-## 1. Clone and Link
+Use PowerShell with Git and Python 3.9+. The default planner and reviewer use the Python standard library, including for paid fallback. If your Python installation has no `py` launcher, use `python` in place of `py -3`.
 
-**PowerShell (Run as Administrator):**
+## Install once
 
 ```powershell
 git clone https://github.com/heavy3-ai/code-audit.git
-cd code-audit
+Set-Location code-audit
+py -3 --version
+$skill = "$env:USERPROFILE\.claude\skills\h3"
 New-Item -ItemType Directory -Force -Path "$env:USERPROFILE\.claude\skills"
-New-Item -ItemType SymbolicLink -Path "$env:USERPROFILE\.claude\skills\h3" -Target "$(Get-Location)\skill" -Force
+New-Item -ItemType SymbolicLink -Path $skill -Target (Resolve-Path .\skill).Path
 ```
 
-**Can't run as admin?** Use copy instead:
+If the destination exists, inspect it before installing again. If symlinks are unavailable and the destination is absent, copy the skill with `Copy-Item -Recurse .\skill -Destination $skill`. For terminal-only use, skip the link and use the full path to `skill\scripts\h3.py`.
+
+## Sign in and check the routes
+
+Install the native CLIs you want to use and sign in to each account. Skip any you have already signed in to.
 
 ```powershell
-Copy-Item -Recurse -Force skill "$env:USERPROFILE\.claude\skills\h3"
+claude auth login
+codex login
+agy login
+py -3 "$env:USERPROFILE\.claude\skills\h3\scripts\h3.py" doctor
 ```
 
-## 2. Check your subscriptions
+Use your Claude, ChatGPT and Google accounts respectively. `doctor` sends no council prompts. Check the reported routes and [account limits](../README.md#accounts-and-limits). All three members are required. Restore missing access or [enable paid OpenRouter fallback](CONFIGURATION.md#paid-fallback). An existing key enables automatic charges without another prompt. To prevent this, keep it out of both the environment and `%USERPROFILE%\.claude\skills\h3\.env`.
 
-With Python 3.9+ installed, sign in using Claude Code, Codex and Antigravity CLI
-where available. A missing CLI or login uses paid OpenRouter fallback for that seat
-when a key is configured. Both planning and review require all three members. Run `/h3 doctor` in Claude Code. You can now use
-`/h3 plan <goal>`, `/h3 review plan` and `/h3 review`. Check
-[account limits](../README.md#accounts-and-limits) before use.
+## Try it in your project
 
-## Optional dependency for legacy OpenRouter reviews
+Open Claude Code in your target project and run each line separately. Planning and review consume usage.
 
-```powershell
-pip install requests
+```text
+/h3 doctor
+/h3 plan Add CSV export without changing the filters
+/h3 review plan
 ```
 
-## Optional OpenRouter API key
-
-Get a free key at [openrouter.ai/keys](https://openrouter.ai/keys)
-
-```powershell
-"OPENROUTER_API_KEY=sk-or-xxx" | Out-File -Encoding utf8 "$env:USERPROFILE\.claude\skills\h3\.env"
-```
-
-## Examples
-
-```bash
-/h3 --openrouter # Single OpenRouter review
-/h3 --openrouter --council  # Legacy OpenRouter council
-/h3 pr 123       # Review PR
-```
+Give the assignments to your coding agents. After implementation, run `/h3 review --against plan`. From a terminal, replace `doctor` in the PowerShell command with `plan "your goal"` or `review --against plan`. See [legacy setup](CONFIGURATION.md#legacy-openrouter-reviews) for optional API-only reviews.
 
 ## Update
 
-**Symlink:** `cd code-audit && git pull`
-
-**Copy:** Re-run the copy command after `git pull`
-
-## Troubleshooting
-
-**Python not found?** Reinstall Python and check "Add Python to PATH"
-
-**Symlink failed?** Run PowerShell as Administrator, or use the copy method
+Run `git pull --ff-only` from the original clone. A symlink picks up the changes automatically. For a copied install, preserve your local configuration and refresh the installed files from `skill`. Restart Claude Code and run `/h3 doctor` before your next plan or review.
