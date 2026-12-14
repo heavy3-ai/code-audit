@@ -4,6 +4,12 @@ Edit `~/.claude/skills/h3/config.json` (or `%USERPROFILE%\.claude\skills\h3\conf
 
 ```json
 {
+  "subscriptions": {
+    "claude": "claude-fable-5-2",
+    "effort": "xhigh",
+    "codex": "gpt-6.3-astra",
+    "agy": "gemini-4-neon-high"
+  },
   "model": "deepseek/deepseek-v4-pro",
   "free_model": "nvidia/nemotron-3-nano-30b-a3b:free",
   "council_models": {
@@ -18,7 +24,18 @@ Edit `~/.claude/skills/h3/config.json` (or `%USERPROFILE%\.claude\skills\h3\conf
 }
 ```
 
-## Options
+## Signed-in CLIs
+
+`subscriptions` uses native CLI model names. The effort applies to Claude and Codex.
+For agy, pick a Gemini model and effort together from `agy models`. Run `/h3 doctor`
+to check logins after installation. No OpenRouter key is used in this mode. See the
+[account and credit notes](../README.md#accounts-and-limits) before unattended use.
+
+The default is one Claude call for planning, with Codex and agy as independent
+reviewers when you request a review. Choose a single reviewer with `--by`.
+Review inputs over 300,000 characters need to be split into smaller modules.
+
+## OpenRouter options
 
 | Option | Description | Default |
 |--------|-------------|---------|
